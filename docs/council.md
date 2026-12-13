@@ -2,6 +2,16 @@
 
 `council` and `council chat` run the same loopback server. The default port is 5123. Pass `-p` or `--port` to change it, and `--no-open` to suppress the browser launch. The process serves the UI and keeps the sessions alive while the page is closed.
 
+## Shell conversations
+
+`council ask` and `council talk` use the same terminal controller as the browser. Each command owns one room in the caller's current directory. It reads model defaults without loading other conversations or changing the browser's selected project. No web server or background worker is needed. The first question launches the named participants. A later question must use the same live processes. If an agent exits, start a new conversation.
+
+`ask` reads one argument or all of standard input. `talk` reads one question per line, in order. A line starting with `/to claude ` addresses Claude and keeps the other participants as observers. The next line addresses the whole group again. `/exit` ends input. Closing the pipe finishes the submitted questions. Interrupting the process stops the current turn. A timeout or a blocked delivery ends the session so a delayed reply cannot become the answer to another question.
+
+With `--json`, standard output contains one result per question. `ok` reports success. `replies` includes silent acknowledgements and any extra discussion round. Completed entries contain `agent`, `ref`, `acknowledged` and `text`. A linked reply carries `replyTo`. Failed deliveries have an `error` in place of text. A failure before delivery produces a top-level `error`. Read the process exit code as well. If the optional transcript write fails, the command keeps the answers on standard output and reports the save failure on standard error.
+
+`--save` writes one transcript in the existing project format after the terminals close. A running browser server does not watch for files added by another process. A saved CLI chat has the same restart behavior as a saved browser chat. Without `--save`, Council creates no history directory or transcript for the command.
+
 ## Terminal ownership
 
 Each chat has a Claude Code, Codex and Antigravity slot. The browser requests a slot by name. The server resolves the corresponding fixed executable on PATH and starts it with Bun's pseudo-terminal support. It sets the working directory and `PWD` for each child from the chat’s project. The browser cannot supply an executable, arbitrary arguments or environment.

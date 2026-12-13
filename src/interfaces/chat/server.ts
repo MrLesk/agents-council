@@ -1,16 +1,8 @@
 import type { ServerWebSocket } from "bun";
 import {
-  agents,
   attachmentBytes,
   sessionArgs,
   command,
-  posts,
-  newReference,
-  nextMessageTime,
-  type Turn,
-  type Reply,
-  names,
-  roomNameLimit,
   type Agent,
   type Command,
   type Event,
@@ -18,23 +10,14 @@ import {
   type Project,
   type Slot,
 } from "../../core/protocol";
-import { greetedAgent } from "../../core/markers";
+import { createCouncil, errorMessage } from "../../core/council";
 import { History } from "../../core/history";
 import { chooseFolder, listFolders, localFolder, workingDirectory, type FolderPicker } from "../../core/folders";
-import { agentCommand, AgentTerminal } from "../../core/terminal";
+import { agentCommand, type AgentTerminal } from "../../core/terminal";
 import page from "./ui/index.html";
 
 type Client = ServerWebSocket<{ room: Room; run?: string }>;
 const commandBytes = 512 * 1024;
-
-// Keep operating system errors and malformed input out of chat alerts.
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && !(error instanceof SyntaxError) && !("code" in error) ? error.message : fallback;
-}
-
-function newReply(agent: Agent): Reply {
-  return { ref: newReference(), agent, acknowledged: false, status: "queued" };
-}
 
 export function serveCouncil(
   port: number,
@@ -44,18 +27,12 @@ export function serveCouncil(
   pick?: FolderPicker,
 ) {
   const rooms = history.loadAll();
-  const newRoom = (project: Project, name = ""): Room => ({
-    project,
-    id: crypto.randomUUID(),
-    sharing: "immediate",
-    name,
-    slots: agents.map((agent) => ({ agent, ready: false, preferences: history.defaults?.[agent] })),
-    turns: [],
-  });
-  const rounds = new Map<Room, () => void>();
   const writes = new Map<Room, Timer>();
   const clients = new Set<Client>();
-  const terminals = new Map<string, AgentTerminal>();
+  const council = createCouncil(history, rooms, changed, getCommand, (run, event) => {
+    for (const client of clients) if (client.data.run === run) publish(client, event);
+  });
+  const { newRoom, target, spawn } = council;
 
   function publish(client: Client, event: Event) {
     if (client.send(JSON.stringify(event)) === 0) client.close(1013, "Reconnect to refresh");
@@ -98,46 +75,12 @@ export function serveCouncil(
   }
 
   function changed(room: Room) {
-    if (!rooms.includes(room)) return;
-    rounds.get(room)?.();
     if (room.turns.length && !writes.has(room))
       writes.set(
         room,
         setTimeout(() => save(room), 120),
       );
     refresh();
-  }
-
-  function spawn(room: Room, slot: Slot, project: Project, resolved?: string[]) {
-    if (slot.run) throw new Error("This agent is already running.");
-    const session = new AgentTerminal(
-      slot,
-      [...(resolved ?? getCommand(slot.agent)), ...sessionArgs(slot.agent, slot.preferences)],
-      workingDirectory(history.cwd({ project, id: room.id }), project === null),
-      () => {
-        if (room.slots.includes(slot)) changed(room);
-      },
-      (event) => {
-        for (const client of clients) {
-          if (client.data.run === session.run) publish(client, event);
-        }
-      },
-    );
-    terminals.set(session.run, session);
-    session.exited.then(() => terminals.delete(session.run));
-    return session;
-  }
-
-  function launch(room: Room, slot: Slot, resolved?: string[]) {
-    try {
-      spawn(room, slot, room.project, resolved);
-      if (!rooms.includes(room)) rooms.unshift(room);
-    } catch (error) {
-      slot.error = errorMessage(
-        error,
-        `Couldn’t start ${names[slot.agent]}. Check the installation and project folder.`,
-      );
-    }
   }
 
   function move(room: Room, message: Extract<Command, { type: "move" }>, project: Project) {
@@ -160,7 +103,7 @@ export function serveCouncil(
         return next;
       });
       history.move(room, project);
-      rounds.delete(room);
+      council.cancelRound(room);
       clearTimeout(writes.get(room));
       writes.delete(room);
       room.project = project;
@@ -171,117 +114,6 @@ export function serveCouncil(
     }
     for (const client of clients) if (client.data.room === room) client.data.run = undefined;
     for (const session of active) void session.stop();
-  }
-
-  function target(room: Room, run: string, agent?: Agent) {
-    const session = terminals.get(run);
-    if (!session || !room.slots.some((slot) => slot.run === run && (!agent || agent === slot.agent))) {
-      throw new Error("This terminal closed. Open it again from the agent’s profile.");
-    }
-    return session;
-  }
-
-  function deliver(room: Room, message: Extract<Command, { type: "send" }>, bytes?: Uint8Array) {
-    const { recipients, text, turn: id, replyTo, files } = message;
-    if (new Set(recipients.map((r) => r.agent)).size !== recipients.length)
-      throw new Error("Choose each agent only once.");
-    if (room.turns.some((turn) => turn.id === id)) throw new Error("This message was already sent.");
-    const parent = replyTo
-      ? room.turns.flatMap(posts).find((post) => post.ref === replyTo && post.status === "complete" && post.text)
-      : undefined;
-    if (replyTo && !parent) throw new Error("That reply is no longer available. Choose another message.");
-
-    // To addresses members within a shared chat. All members see the conversation.
-    const empty = !room.slots.some((s) => s.member);
-    const addressed = recipients.map(({ agent, run }) => {
-      const slot = room.slots.find((s) => s.agent === agent);
-      if (!slot || (!empty && !slot.member) || slot.run !== run)
-        throw new Error("The agents in this chat changed. Check who should answer and send again.");
-      return slot;
-    });
-    const slots = empty ? addressed : room.slots.filter((s) => s.member);
-    const commands = slots.map((slot) => (slot.run ? undefined : getCommand(slot.agent)));
-    const targets = slots.map((slot, index) => {
-      if (!slot.run) launch(room, slot, commands[index]);
-      if (!slot.run) {
-        refresh();
-        throw new Error(slot.error ?? "Couldn’t start this agent.");
-      }
-      return { session: target(room, slot.run, slot.agent), reply: newReply(slot.agent), slot };
-    });
-
-    const greeted = greetedAgent(text);
-    const to =
-      addressed.length < slots.length
-        ? addressed.map((s) => s.agent)
-        : slots.length > 1 && greeted && slots.some((s) => s.agent === greeted)
-          ? [greeted]
-          : undefined;
-    const turn: Turn = { id, text, time: nextMessageTime(), to, replyTo, replies: targets.map((t) => t.reply) };
-    const previousName = room.name;
-    const title = text || files?.[0]?.name || "";
-    if (!room.name) room.name = Array.from(title.replace(/\s+/g, " ")).slice(0, roomNameLimit).join("");
-    room.turns.push(turn);
-    // Commit the whole batch before any terminal can receive a path.
-    if (files && bytes) {
-      try {
-        history.saveWithFiles(room, turn, files, bytes);
-      } catch {
-        room.turns.pop();
-        room.name = previousName;
-        refresh();
-        throw new Error("Couldn’t save the files. Check your disk space and folder permissions. Nothing was sent.");
-      }
-    }
-    rooms.splice(rooms.indexOf(room), 1);
-    rooms.unshift(room);
-    for (const { session, reply } of targets) session.enqueue({ turn, reply, parent });
-
-    shareReplies(room, turn, targets);
-    if (files) return changed(room);
-    save(room);
-    refresh();
-  }
-
-  function shareReplies(room: Room, turn: Turn, targets: { session: AgentTerminal; reply: Reply; slot: Slot }[]) {
-    // Only a human send opens a round. A new send supersedes any unfinished
-    // discussion. Wait for active speakers, but don't wait on a permission dialog.
-    rounds.delete(room);
-    if (room.sharing === "immediate" && targets.length > 1) {
-      let expired = false;
-      let timer: Timer | undefined;
-      const share = () => {
-        // Batch answers arriving together. A stalled CLI must not hold up the others.
-        const waiting = targets.some(
-          ({ reply, slot }) =>
-            reply.status === "waiting" && !reply.needsEnter && (!slot.attention || slot.attention === "busy"),
-        );
-        if (waiting && !expired) {
-          if (!timer && turn.replies.some((p) => p.status === "complete" && p.text)) {
-            timer = setTimeout(() => {
-              if (rounds.get(room) !== share) return;
-              expired = true;
-              changed(room);
-            }, 900);
-          }
-          return;
-        }
-        for (const { session, reply, slot } of targets) {
-          if (reply.status !== "complete" || slot.run !== session.run || !slot.member) continue;
-          if (!turn.replies.some((other) => other !== reply && other.status === "complete" && other.text)) continue;
-          if (turn.followUps?.some((p) => p.agent === slot.agent)) continue;
-          const followUp = newReply(slot.agent);
-          turn.followUps ??= [];
-          turn.followUps.push(followUp);
-          session.enqueue({ turn, reply: followUp, followUp: true });
-        }
-        if (!turn.replies.some((r) => r.status === "queued" || r.status === "waiting")) {
-          clearTimeout(timer);
-          rounds.delete(room);
-        }
-      };
-      rounds.set(room, share);
-    }
   }
 
   function handle(client: Client, message: Command, bytes?: Uint8Array) {
@@ -334,17 +166,17 @@ export function serveCouncil(
       }
       case "sharing":
         room.sharing = message.sharing;
-        if (room.sharing === "next") rounds.delete(room);
+        if (room.sharing === "next") council.cancelRound(room);
         save(room);
         return refresh();
       case "close":
         history.remove(room);
-        rounds.delete(room);
+        council.cancelRound(room);
         clearTimeout(writes.get(room));
         writes.delete(room);
         if (rooms.includes(room)) rooms.splice(rooms.indexOf(room), 1);
         for (const other of clients) if (other.data.room === room) other.data = { room: newRoom(room.project) };
-        for (const slot of room.slots) if (slot.run) terminals.get(slot.run)?.stop();
+        for (const slot of room.slots) if (slot.run) void target(room, slot.run).stop();
         return refresh();
       case "configure": {
         const index = room.slots.findIndex((s) => s.agent === message.agent);
@@ -374,12 +206,20 @@ export function serveCouncil(
       }
       case "start": {
         const slot = room.slots.find((slot) => slot.agent === message.agent);
-        if (slot) launch(room, slot);
+        if (slot) council.launch(room, slot);
         if (room.turns.length) save(room);
         return refresh();
       }
       case "send":
-        return deliver(room, message, bytes);
+        try {
+          council.deliver(room, message, bytes);
+        } catch (error) {
+          refresh();
+          throw error;
+        }
+        if (message.files) return changed(room);
+        save(room);
+        return refresh();
     }
     const session = target(room, message.run);
     if (message.type === "watch") {
@@ -482,10 +322,9 @@ export function serveCouncil(
   return {
     url: server.url,
     async stop() {
-      rounds.clear();
       picker?.abort();
       const closing = server.stop(true);
-      await Promise.all([...terminals.values()].map((terminal) => terminal.stop()));
+      await council.stop();
       for (const room of writes.keys()) save(room);
       await closing;
     },

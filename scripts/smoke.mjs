@@ -10,7 +10,24 @@ const port = String(20000 + Math.floor(Math.random() * 25000));
 const cwd = tmpdir();
 const url = `http://127.0.0.1:${port}/`;
 
-assert.match(execFileSync(bin, ["--help"], { cwd, encoding: "utf8" }), /--no-open/);
+const help = execFileSync(bin, ["--help"], { cwd, encoding: "utf8" });
+assert.equal(execFileSync(bin, ["-h"], { cwd, encoding: "utf8" }), help);
+for (const term of [
+  "--no-open",
+  "council ask --to",
+  "council talk --to",
+  "/to ",
+  "/exit",
+  "--independent",
+  "--timeout",
+  "--save",
+  "--json",
+  "stdin",
+  "stdout",
+  "replies",
+]) {
+  assert.ok(help.includes(term), `Missing ${term} in council --help`);
+}
 assert.match(execFileSync(bin, ["--version"], { cwd, encoding: "utf8" }), /^\d+\.\d+\.\d+/);
 const child = spawn(bin, ["chat", "--port", port, "--no-open"], { cwd, stdio: ["ignore", "pipe", "inherit"] });
 const exited = once(child, "exit");

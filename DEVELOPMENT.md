@@ -36,7 +36,9 @@ The release workflow publishes the platform binaries before publishing the root 
 
 ## Source layout
 
-- `src/cli/index.ts` handles arguments, browser launch and shutdown.
+- `src/cli/index.ts` handles arguments, shell input and output, browser launch and shutdown.
+- `src/cli/ask.ts` collects one turn at a time for the shell commands and handles partial results.
+- `src/core/council.ts` owns the shared terminal lifecycle, message delivery and bounded peer discussion.
 - `src/core/terminal.ts` owns one interactive agent and one server-side terminal emulator.
 - `src/core/history.ts` saves the project list, last selection and per-project chat transcripts.
 - `src/core/folders.ts` resolves and checks local folders and lists their subfolders for the picker.

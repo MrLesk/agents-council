@@ -107,11 +107,13 @@ export class History {
   constructor(
     private readonly initial: string,
     private readonly root = join(homedir(), ".agents-council", "chats"),
+    { prepare = true } = {},
   ) {
     this.projects = [initial];
     this.current = initial;
-    mkdirSync(this.directory(initial), { recursive: true, mode: 0o700 });
-    this.root = realpathSync(root);
+    // Shell questions can read model preferences without creating a project on disk.
+    if (prepare) mkdirSync(this.directory(initial), { recursive: true, mode: 0o700 });
+    if (existsSync(root)) this.root = realpathSync(root);
     this.index = join(this.root, "projects.json");
     if (existsSync(this.index)) {
       try {

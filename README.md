@@ -1,6 +1,6 @@
 # Agents Council
 
-Run Claude Code, Codex and Antigravity side by side in your browser. Ask one question, choose who should answer and compare their replies. Open any terminal to check progress, handle permissions or work directly with that CLI.
+Run Claude Code, Codex and Antigravity together in your browser or from the command line. Ask one question, choose who should answer and compare their replies. In the browser, open any terminal to check progress, handle permissions or work directly with that CLI.
 
 Council runs on your machine. Each agent is a separate interactive process with its own sign-in and settings. The browser and the shared conversation use those same terminals.
 
@@ -20,6 +20,35 @@ bun run cli
 The server opens [http://127.0.0.1:5123](http://127.0.0.1:5123). Use `bun run cli --no-open --port 5321` to choose another port and open the page yourself.
 
 To build a standalone copy, run `bun run build`. The compiled `dist/council` includes the browser interface. A published installation uses the command `council`. The 0.4 release has the older interface.
+
+## Ask from the command line
+
+Use `dist/council` in place of `council` when running the examples from this checkout. Run it in the project you want the agents to see. Council starts only the agents you name, using their saved model and reasoning settings. The available names are `claude`, `codex` and `antigravity` (also `agy`).
+
+**For one question**, use `ask`. It prints the answers and closes the agents. You can also pipe in a question that spans several lines.
+
+```sh
+council ask --to claude,antigravity "Review the latest change. What could break?"
+printf 'Review this idea.\nCache by commit ID.' | council ask --to claude,agy --json
+```
+
+**For follow-ups**, use `talk`. The same agents stay open and remember earlier turns until you type `/exit`, close the input or press Ctrl+C.
+
+```text
+$ council talk --to claude,antigravity
+You › What would you test first?
+You › /to claude Which of those cases could lose data?
+You › Do you both agree on the fix?
+You › /exit
+```
+
+Everyone sees each question. `/to` addresses one turn to someone in the group. By default, agents can comment on each other's answers once. Add `--independent` to skip this extra round and share answers with your next question. Each message to an agent can count toward your plan.
+
+**For another agent or script**, add `--json`. A caller can start `council talk --to claude,agy --json`, write one question per line and read one JSON result per question before deciding what to ask next. Close the input to finish. Each result includes `ok` and `replies`. Each reply identifies its agent. An empty `text` means the agent finished silently. Check `error` for problems. A failed question ends the conversation with a nonzero exit code and keeps any completed answers in the result.
+
+Both commands wait up to 300 seconds per question. Change this with `--timeout 60` for a one-minute limit. If a CLI needs sign-in or folder access, open it in the same folder and review the prompt before retrying. Council never grants access for you.
+
+**Saving is optional.** Add `--save` to either command to keep a local transcript on exit. Council prints the path to standard error. Open that project the next time you start the web workspace to find the chat in **Recent chats**. An already-running web server loads saved chats on restart. A saved transcript lets you read earlier replies. The agents start fresh after the command exits. Each agent CLI may keep its own history even when you omit `--save`.
 
 ## Choose a project
 
