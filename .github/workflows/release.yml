@@ -1,4 +1,4 @@
-name: Release desktop+CLI packages
+name: Release Council CLI
 
 on:
   push:
@@ -10,286 +10,111 @@ permissions:
 
 jobs:
   build:
-    name: build-${{ matrix.package }}
     strategy:
       matrix:
         include:
           - runner: ubuntu-latest
-            platform: linux
-            arch: x64
             package: agents-council-linux-x64
-            npm_os: linux
-            npm_cpu: x64
-            binary_ext: ""
           - runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
             package: agents-council-linux-arm64
-            npm_os: linux
-            npm_cpu: arm64
-            binary_ext: ""
-          - runner: macos-13
-            platform: macos
-            arch: x64
+          - runner: macos-15-intel
             package: agents-council-darwin-x64
-            npm_os: darwin
-            npm_cpu: x64
-            binary_ext: ""
-          - runner: macos-14
-            platform: macos
-            arch: arm64
+          - runner: macos-latest
             package: agents-council-darwin-arm64
-            npm_os: darwin
-            npm_cpu: arm64
-            binary_ext: ""
           - runner: windows-latest
-            platform: win
-            arch: x64
             package: agents-council-windows-x64
-            npm_os: win32
-            npm_cpu: x64
-            binary_ext: .exe
+            ext: .exe
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
-      - uses: actions/cache@v5
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-${{ matrix.package }}-bun-latest-${{ hashFiles('**/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ matrix.package }}-bun-latest-
-      - run: bun install --frozen-lockfile --linker=isolated
-      - name: Sync package version to tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF##refs/tags/v}"
-          TAG="$TAG" node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version=process.env.TAG;fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');"
-      - name: Build standalone CLI binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF##refs/tags/v}"
-          mkdir -p dist
-          bun build src/cli/index.ts --compile --minify --define __COUNCIL_VERSION__="\"${TAG}\"" --outfile="dist/council${{ matrix.binary_ext }}"
-      - name: Smoke-test CLI binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          CLI_BIN="dist/council${{ matrix.binary_ext }}"
-          if [[ "${{ matrix.platform }}" != "win" ]]; then
-            chmod +x "$CLI_BIN"
-          fi
-          "./$CLI_BIN" --version
-          "./$CLI_BIN" --help
-      - name: Build Electrobun stable desktop artifacts
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF##refs/tags/v}"
-          AGENTS_COUNCIL_VERSION="$TAG" bunx electrobun build --env=stable
-      - name: Collect release payload
-        shell: bash
-        run: |
-          set -euo pipefail
-          PREFIX="stable-${{ matrix.platform }}-${{ matrix.arch }}-"
-          mkdir -p bundle/cli bundle/desktop-artifacts
-          cp "dist/council${{ matrix.binary_ext }}" "bundle/cli/council${{ matrix.binary_ext }}"
-          find artifacts -maxdepth 1 -type f -name "${PREFIX}*" -exec cp {} bundle/desktop-artifacts/ \;
-
-          DESKTOP_COUNT=$(find bundle/desktop-artifacts -maxdepth 1 -type f | wc -l | tr -d ' ')
-          if [[ "$DESKTOP_COUNT" -eq 0 ]]; then
-            echo "No desktop artifacts found for prefix ${PREFIX}"
-            ls -la artifacts || true
-            exit 1
-          fi
-
-          UPDATE_COUNT=$(find bundle/desktop-artifacts -maxdepth 1 -type f -name "${PREFIX}*update.json" | wc -l | tr -d ' ')
-          BUNDLE_COUNT=$(find bundle/desktop-artifacts -maxdepth 1 -type f -name "${PREFIX}*.tar.zst" | wc -l | tr -d ' ')
-          if [[ "$UPDATE_COUNT" -eq 0 || "$BUNDLE_COUNT" -eq 0 ]]; then
-            echo "Incomplete desktop artifact set for ${PREFIX}"
-            ls -la bundle/desktop-artifacts
-            exit 1
-          fi
-
-          case "${{ matrix.platform }}" in
-            macos)
-              INSTALLER_COUNT=$(find bundle/desktop-artifacts -maxdepth 1 -type f -name "${PREFIX}*.dmg" | wc -l | tr -d ' ')
-              ;;
-            linux)
-              INSTALLER_COUNT=$(find bundle/desktop-artifacts -maxdepth 1 -type f -name "${PREFIX}*Setup*.tar.gz" | wc -l | tr -d ' ')
-              ;;
-            win)
-              INSTALLER_COUNT=$(find bundle/desktop-artifacts -maxdepth 1 -type f -name "${PREFIX}*Setup*.zip" | wc -l | tr -d ' ')
-              ;;
-            *)
-              echo "Unsupported platform: ${{ matrix.platform }}"
-              exit 1
-              ;;
-          esac
-          if [[ "$INSTALLER_COUNT" -eq 0 ]]; then
-            echo "Missing installer for ${PREFIX}"
-            ls -la bundle/desktop-artifacts
-            exit 1
-          fi
-
-          ls -la bundle/cli
-          ls -la bundle/desktop-artifacts
-      - uses: actions/upload-artifact@v6
-        with:
-          name: release-${{ matrix.package }}
-          path: bundle
-
-  npm-publish:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Prepare root npm package payload
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          cp scripts/cli.cjs dist/cli.js
-          cp scripts/resolveBinary.cjs dist/resolveBinary.cjs
-          cp scripts/postuninstall.cjs dist/postuninstall.cjs
-          chmod +x dist/cli.js
-      - name: Create npm-ready root package.json
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF##refs/tags/v}"
-          jq 'del(.devDependencies,.scripts.prepare,.scripts.preinstall,.type) |
-              .version = "'$TAG'" |
-              .bin = {council:"cli.js"} |
-              .files = ["cli.js","resolveBinary.cjs","postuninstall.cjs","package.json","README.md","LICENSE"] |
-              .scripts = {"postuninstall": "node postuninstall.cjs"} |
-              .repository = {"type":"git","url":"https://github.com/MrLesk/agents-council"} |
-              .optionalDependencies = {
-                "agents-council-linux-x64": "'$TAG'",
-                "agents-council-linux-arm64": "'$TAG'",
-                "agents-council-darwin-x64": "'$TAG'",
-                "agents-council-darwin-arm64": "'$TAG'",
-                "agents-council-windows-x64": "'$TAG'"
-              }' package.json > dist/package.json
-          cp LICENSE README.md dist/ 2>/dev/null || true
+          bun-version: 1.4.5
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Configure npm for trusted publishing
-        shell: bash
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - name: Match CLI version and platform to release
+        env:
+          PACKAGE_NAME: ${{ matrix.package }}
         run: |
-          set -euo pipefail
-          npm install -g npm@11.7.0
-          npm --version
-      - name: Dry run trusted publish
+          node -e "const fs=require('node:fs');const p=require('./package.json');require('node:assert').equal(require('./scripts/resolveBinary.cjs').getPackageName(),process.env.PACKAGE_NAME);p.version=process.env.GITHUB_REF_NAME.slice(1);fs.writeFileSync('package.json',JSON.stringify(p));"
+      - run: bun run build
+      - run: node scripts/smoke.mjs
+      - name: Name release binary
         shell: bash
-        run: |
-          cd dist
-          npm publish --access public --dry-run
-      - name: Publish root package
-        shell: bash
-        run: |
-          cd dist
-          npm publish --access public
+        run: mv "dist/council${{ matrix.ext }}" "dist/${{ matrix.package }}${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.package }}
+          path: dist/${{ matrix.package }}${{ matrix.ext }}
+          if-no-files-found: error
 
   publish-platform-packages:
-    needs: [build, npm-publish]
+    needs: build
+    runs-on: ubuntu-latest
     strategy:
       matrix:
-        include:
-          - package: agents-council-linux-x64
-            npm_os: linux
-            npm_cpu: x64
-            binary_ext: ""
-          - package: agents-council-linux-arm64
-            npm_os: linux
-            npm_cpu: arm64
-            binary_ext: ""
-          - package: agents-council-darwin-x64
-            npm_os: darwin
-            npm_cpu: x64
-            binary_ext: ""
-          - package: agents-council-darwin-arm64
-            npm_os: darwin
-            npm_cpu: arm64
-            binary_ext: ""
-          - package: agents-council-windows-x64
-            npm_os: win32
-            npm_cpu: x64
-            binary_ext: .exe
-    runs-on: ubuntu-latest
+        package: [agents-council-linux-x64, agents-council-linux-arm64, agents-council-darwin-x64, agents-council-darwin-arm64, agents-council-windows-x64]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with:
-          name: release-${{ matrix.package }}
+          name: ${{ matrix.package }}
           path: bundle
-      - name: Prepare platform package payload
-        shell: bash
-        env:
-          BINARY_EXT: ${{ matrix.binary_ext }}
-          NPM_CPU: ${{ matrix.npm_cpu }}
-          NPM_OS: ${{ matrix.npm_os }}
-          PACKAGE_NAME: ${{ matrix.package }}
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF##refs/tags/v}"
-          mkdir -p pkg/desktop-artifacts
-          cp "bundle/cli/council${BINARY_EXT}" "pkg/council${BINARY_EXT}"
-          cp bundle/desktop-artifacts/* pkg/desktop-artifacts/
-          cp LICENSE README.md pkg/ 2>/dev/null || true
-          TAG="$TAG" node <<'NODE'
-          const fs = require("node:fs");
-          const tag = process.env.TAG;
-          const packageName = process.env.PACKAGE_NAME;
-          const os = process.env.NPM_OS;
-          const cpu = process.env.NPM_CPU;
-          const binaryExt = process.env.BINARY_EXT ?? "";
-          const binaryName = `council${binaryExt}`;
-          const pkg = {
-            name: packageName,
-            version: tag,
-            os: [os],
-            cpu: [cpu],
-            files: [binaryName, "desktop-artifacts/*", "package.json", "README.md", "LICENSE"],
-            repository: {
-              type: "git",
-              url: "https://github.com/MrLesk/agents-council",
-            },
-          };
-          fs.writeFileSync("pkg/package.json", `${JSON.stringify(pkg, null, 2)}\n`);
-          NODE
-      - name: Ensure executable permission (non-Windows)
-        if: ${{ matrix.binary_ext == '' }}
-        shell: bash
-        run: chmod +x pkg/council
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Configure npm for trusted publishing
-        shell: bash
+      - name: Package host binary
+        env:
+          PACKAGE_NAME: ${{ matrix.package }}
         run: |
-          set -euo pipefail
-          npm install -g npm@11.7.0
-          npm --version
-      - name: Dry run platform publish
-        shell: bash
+          mkdir -p platform
+          cp LICENSE README.md platform/
+          node <<'NODE'
+          const fs = require("node:fs");
+          const root = require("./package.json");
+          const name = process.env.PACKAGE_NAME;
+          const [platform,cpu] = name.split("-").slice(-2);
+          const os = platform === "windows" ? "win32" : platform;
+          const ext = os === "win32" ? ".exe" : "";
+          const bin = "council" + ext;
+          fs.copyFileSync("bundle/" + name + ext, "platform/" + bin);
+          fs.chmodSync("platform/" + bin, 0o755);
+          const pkg = {
+            name, version:process.env.GITHUB_REF_NAME.slice(1), os:[os], cpu:[cpu],
+            files:[bin], repository:root.repository, license:root.license
+          };
+          fs.writeFileSync("platform/package.json", JSON.stringify(pkg,null,2));
+          NODE
+      - run: npm install -g npm@11.7.0
+      - run: npm publish --access public --dry-run && npm publish --access public
+        working-directory: platform
+
+  npm-publish:
+    needs: publish-platform-packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Pin the launcher to its exact platform binaries
         run: |
-          cd pkg
-          npm publish --access public --dry-run
-      - name: Publish platform package
-        shell: bash
-        run: |
-          cd pkg
-          npm publish --access public
+          TAG="${GITHUB_REF_NAME#v}"
+          mkdir -p dist/scripts
+          cp scripts/*.cjs dist/scripts/
+          chmod +x dist/scripts/cli.cjs
+          cp LICENSE README.md dist/
+          jq --arg version "$TAG" 'del(.devDependencies,.scripts,."lint-staged") |
+            .version = $version | .optionalDependencies[] = $version' package.json > dist/package.json
+      - run: npm install -g npm@11.7.0
+      - run: npm publish --access public --dry-run && npm publish --access public
+        working-directory: dist
 
   install-sanity:
-    name: install-sanity-${{ matrix.os }}
-    needs: [publish-platform-packages, npm-publish]
+    needs: npm-publish
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -298,68 +123,20 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
-      - name: Install and run council (Unix)
-        if: ${{ matrix.os != 'windows-latest' }}
+      - name: Check published launcher
         shell: bash
         run: |
-          set -euxo pipefail
-          VERSION="${GITHUB_REF##refs/tags/v}"
           mkdir sanity && cd sanity
-          npm init -y >/dev/null 2>&1
+          npm init -y >/dev/null
+          VERSION="${GITHUB_REF_NAME#v}"
           for attempt in 1 2 3 4 5; do
-            rm -rf node_modules package-lock.json 2>/dev/null || true
-            npm i "agents-council@${VERSION}"
-            if ./node_modules/.bin/council --version; then
-              break
+            if npm install "agents-council@$VERSION" && test "$(./node_modules/.bin/council --version)" = "$VERSION"; then
+              ./node_modules/.bin/council --help
+              exit 0
             fi
-            echo "Attempt $attempt: package not available yet, retrying in 15s..."
             sleep 15
           done
-          ./node_modules/.bin/council --version
-          ./node_modules/.bin/council --help
-          ./node_modules/.bin/council mcp --agent-name install-sanity >mcp.log 2>&1 &
-          MCP_PID=$!
-          sleep 3
-          kill "$MCP_PID" >/dev/null 2>&1 || true
-          wait "$MCP_PID" || true
-          grep -q "Council MCP server running on stdio" mcp.log
-      - name: Install and run council (Windows)
-        if: ${{ matrix.os == 'windows-latest' }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $Version = $env:GITHUB_REF_NAME.TrimStart('v')
-          mkdir sanity | Out-Null
-          Set-Location sanity
-          npm init -y | Out-Null
-          for ($attempt = 1; $attempt -le 5; $attempt++) {
-            Remove-Item -Recurse -Force node_modules, package-lock.json -ErrorAction SilentlyContinue
-            npm i "agents-council@$Version"
-            try {
-              & .\node_modules\.bin\council.cmd --version
-              break
-            } catch {
-              Write-Host "Attempt ${attempt}: package not available yet, retrying in 15s..."
-              Start-Sleep -Seconds 15
-            }
-          }
-          & .\node_modules\.bin\council.cmd --version
-          & .\node_modules\.bin\council.cmd --help
-
-          $stdoutLog = "mcp.stdout.log"
-          $stderrLog = "mcp.stderr.log"
-          $proc = Start-Process -FilePath ".\node_modules\.bin\council.cmd" -ArgumentList @("mcp", "--agent-name", "install-sanity") -NoNewWindow -PassThru -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
-          Start-Sleep -Seconds 3
-          if (-not $proc.HasExited) {
-            Stop-Process -Id $proc.Id -Force
-          }
-          Start-Sleep -Seconds 1
-          if (-not (Select-String -Path $stderrLog -Pattern "Council MCP server running on stdio" -Quiet)) {
-            Get-Content $stdoutLog -ErrorAction SilentlyContinue
-            Get-Content $stderrLog -ErrorAction SilentlyContinue
-            throw "MCP startup log not found."
-          }
+          exit 1
 
   github-release:
     needs: install-sanity
@@ -367,21 +144,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          pattern: release-agents-council-*
+          pattern: agents-council-*
           path: release-assets
-      - name: Collect desktop release assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p desktop-release-assets
-          find release-assets -type f -path "*/desktop-artifacts/*" -print -exec cp {} desktop-release-assets/ \;
-          ls -la desktop-release-assets
-          ls desktop-release-assets/stable-macos-* >/dev/null
-          ls desktop-release-assets/stable-linux-* >/dev/null
-          ls desktop-release-assets/stable-win-* >/dev/null
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: desktop-release-assets/*
+          files: release-assets/*
+          fail_on_unmatched_files: true
 
   update-version:
     needs: github-release
@@ -391,13 +160,10 @@ jobs:
         with:
           ref: main
       - name: Sync version to tag
-        shell: bash
         run: |
-          TAG="${GITHUB_REF##refs/tags/v}"
-          jq ".version = \"$TAG\"" package.json > tmp.json && mv tmp.json package.json
-      - name: Commit changes
-        uses: stefanzweifel/git-auto-commit-action@v7
+          jq --arg version "${GITHUB_REF_NAME#v}" '.version = $version' package.json > tmp.json && mv tmp.json package.json
+      - uses: stefanzweifel/git-auto-commit-action@v7
         with:
-          commit_message: "chore: update version to ${GITHUB_REF##refs/tags/v} [skip ci]"
+          commit_message: "chore: update version to ${{ github.ref_name }} [skip ci]"
           branch: main
           file_pattern: package.json

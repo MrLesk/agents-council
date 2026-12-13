@@ -1,0 +1,130 @@
+@media print {
+  @page {
+    margin: 18mm;
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font: 9pt system-ui;
+      color: #667085;
+    }
+  }
+  :root {
+    color-scheme: light;
+    color: #1b2435;
+    background: white;
+  }
+  .app {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .app > :not(.print-chat),
+  .popover,
+  .print-chat .code-block button {
+    display: none;
+  }
+  .print-chat {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .print-chat h1 {
+    font-size: 20pt;
+    line-height: 1.25;
+    max-width: 100%;
+    break-after: avoid;
+  }
+  .print-brand,
+  .print-author {
+    display: flex;
+    gap: 6pt;
+    align-items: center;
+    font-weight: 650;
+    break-after: avoid;
+  }
+  .print-brand {
+    color: #795121;
+    margin-bottom: 8pt;
+    font-size: 10pt;
+  }
+  .print-brand .brand-mark {
+    width: 20pt;
+    height: 20pt;
+    color: inherit;
+  }
+  .print-chat > section {
+    margin-top: 15pt;
+    color: #1b2435;
+  }
+  .print-chat .human {
+    border-top: 1pt solid #ccd1d9;
+    padding-top: 12pt;
+    --tone: #81511e;
+  }
+  .print-chat .claude {
+    --tone: #a33e19;
+  }
+  .print-chat .codex {
+    --tone: #414ca0;
+  }
+  .print-chat .agy {
+    --tone: #076753;
+  }
+  .print-author {
+    margin-bottom: 4pt;
+    font-size: 11pt;
+    color: var(--tone);
+  }
+  .print-author .mark {
+    color: inherit;
+    width: 14pt;
+    height: 14pt;
+  }
+  .print-author span,
+  .print-author small {
+    color: #586370;
+    font-weight: 400;
+    font-size: 9pt;
+  }
+  .print-author small {
+    margin-left: auto;
+  }
+  .print-chat .prose {
+    color: inherit;
+    font-size: 10.5pt;
+    line-height: 1.52;
+    orphans: 3;
+    widows: 3;
+  }
+  .print-chat .answer :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+  .print-chat .answer table {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+  }
+  .print-chat tr {
+    break-inside: avoid;
+  }
+  .print-chat .answer :is(th, td, hr) {
+    border-color: #cdd1d7;
+  }
+  .print-chat .code-block {
+    background: none;
+    border: 1px solid #cdd1d7;
+    border-radius: 5px;
+    overflow: visible;
+    box-decoration-break: clone;
+  }
+  .print-chat .code-block > div {
+    color: #586370;
+    font-size: 9pt;
+    padding: 5pt 8pt 0;
+    break-after: avoid;
+  }
+  .print-chat .code-block pre {
+    padding: 5pt 8pt;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+}

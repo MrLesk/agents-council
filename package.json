@@ -18,16 +18,15 @@
     "agents-council-windows-x64": "*"
   },
   "scripts": {
-    "build": "bun build src/cli/index.ts --compile --outfile dist/council",
+    "build": "bun build src/cli/index.ts --compile --production --minify --outfile dist/council",
     "cli": "bun src/cli/index.ts",
-    "desktop:dev": "electrobun dev",
-    "desktop:build": "electrobun build",
-    "desktop:build:stable": "electrobun build --env=stable",
+    "ui:catalog": "bun build src/interfaces/chat/ui/catalog/index.html --compile --target=browser --minify --outfile dist/ui-library.html",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome check --formatter-enabled=true --linter-enabled=false .",
     "typecheck": "tsc --noEmit",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test": "bun test ./src"
   },
   "lint-staged": {
     "package.json": [
@@ -41,21 +40,27 @@
     ]
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.1.76",
     "@biomejs/biome": "2.3.10",
-    "@modelcontextprotocol/sdk": "1.25.1",
-    "@openai/codex-sdk": "0.79.0",
-    "@types/bun": "1.3.5",
+    "@types/bun": "1.4.5",
+    "@types/mdast": "4.0.4",
+    "@types/node": "24.19.5",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
-    "electrobun": "1.13.1",
-    "@uiw/react-markdown-preview": "5.1.5",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-serialize": "0.14.0",
+    "@xterm/headless": "6.0.0",
+    "@xterm/xterm": "6.0.0",
     "commander": "14.0.2",
     "husky": "9.1.7",
     "lint-staged": "16.2.7",
+    "lucide-react": "1.90.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
     "typescript": "5.9.3",
+    "unified": "11.0.5",
     "zod": "4.2.1"
   },
   "author": "Alex Gavrilescu (https://github.com/MrLesk)",
@@ -68,11 +73,11 @@
   },
   "homepage": "https://github.com/MrLesk/agents-council",
   "keywords": [
-    "mcp",
     "council",
     "agents",
     "cli",
-    "mcp-server"
+    "terminal",
+    "pty"
   ],
   "license": "MIT"
 }

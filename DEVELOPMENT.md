@@ -1,85 +1,48 @@
 # Development
 
-## Prerequisites
+Use Bun 1.4.5 and Node.js 24 to match CI. Run development commands from the repository root.
 
-- Bun (latest recommended)
-- Node.js (for npm publish and install-sanity parity checks)
-
-## Install
-
-```bash
-bun install
+```sh
+bun install --frozen-lockfile
+bun run cli --no-open
 ```
 
-## Local runtime
+Open the printed URL. The process serves a production browser bundle even from source. Restart it after editing the UI. The launch folder is available under **Projects**. The sidebar selects a project for new chats. The folder under the chat title changes the working directory for that chat.
 
-Start CLI directly from source:
+## UI library
 
-```bash
-bun run cli mcp
-```
+Run `bun run ui:catalog` and open `dist/ui-library.html` in a browser to try the controls and sample chat offline. The [component guide](docs/ui-library.md) covers the shared React components, styles and examples.
 
-Build a host CLI binary:
+## Checks
 
-```bash
-bun run build
-```
-
-This writes `dist/council` (or `dist/council.exe` on Windows if compiled there).
-
-Desktop development runtime:
-
-```bash
-bun run desktop:dev
-```
-
-Build stable desktop artifacts (installer + update payloads) for the current host platform:
-
-```bash
-bun run desktop:build:stable
-```
-
-The command above creates a local `artifacts/` folder with files prefixed `stable-<platform>-<arch>-...`.
-
-## Quality checks
-
-```bash
-bun run lint
-bun run format
-bun run format:check
+```sh
 bun run typecheck
+bun run format:check
+bun run lint
+bun run test
+bun run build
+node scripts/smoke.mjs
 ```
 
-## Packaging model
+The tests run an offline interactive program in real terminals. No installed agent or authenticated account is required. The smoke check runs the compiled CLI from the system temporary directory and verifies its embedded assets and browser access checks. Run `bun run format` to format the code.
 
-- Root package: `agents-council` (single user-facing package).
-- Optional platform packages:
-  - `agents-council-linux-x64`
-  - `agents-council-linux-arm64`
-  - `agents-council-darwin-x64`
-  - `agents-council-darwin-arm64`
-  - `agents-council-windows-x64`
-- Runtime resolution:
-  - `scripts/cli.cjs` resolves the local platform package via `scripts/resolveBinary.cjs`.
-  - The resolved `council` binary handles CLI entrypoints (`--help`, `--version`, `mcp`) and desktop-default launch.
+For a browser check with test programs on macOS or Linux, create temporary command wrappers in a directory outside the project. Each wrapper should run `bun /absolute/path/to/src/test/agent.ts` with one argument, its agent name (`claude`, `codex` or `agy`). Put that directory first on the test process's PATH. Set `HOME` to a separate temporary directory for the test server so its example chats stay separate from your history. Keep that same directory when testing a restart. The test program displays its process ID and working directory. Confirm all three wrappers resolve before sending anything. Use the [browser checklist](docs/ui-spec.md).
 
-Each platform package includes:
-- `council` (or `council.exe`) for terminal CLI usage.
-- `desktop-artifacts/*` (Electrobun installer/update artifacts for that platform release).
+## Packaging
 
-## CI and release expectations
+The project uses Bun's compiled executable with an embedded HTML entry point. The npm launcher in `scripts/cli.cjs` resolves the package for the host and forwards arguments and shutdown signals. Release tags select the CLI version. CI builds the corresponding host executable for Linux and macOS on x64 and arm64, and Windows on x64.
 
-- `.github/workflows/ci.yml` validates Electrobun stable artifact generation on macOS, Windows, and Linux.
-- `.github/workflows/release.yml`:
-  - builds host-native desktop artifacts and CLI binaries for all supported platform packages,
-  - publishes the root npm package and platform optional packages,
-  - runs install-sanity on macOS/Windows/Linux for `--version`, `--help`, and `mcp`,
-  - uploads desktop-launchable installer/artifact files to GitHub Releases.
+The release workflow publishes the platform binaries before publishing the root npm package with exact optional dependency versions. It checks installation and attaches standalone binaries to the GitHub release. Update the version through the release workflow.
 
-Release sequencing gate:
-- Do not cut a public release tag until TASK-26.6 (canonical desktop UI integration) is merged and validated.
+## Source layout
 
-## Notes
+- `src/cli/index.ts` handles arguments, browser launch and shutdown.
+- `src/core/terminal.ts` owns one interactive agent and one server-side terminal emulator.
+- `src/core/history.ts` saves the project list, last selection and per-project chat transcripts.
+- `src/core/folders.ts` resolves and checks local folders and lists their subfolders for the picker.
+- `src/core/markers.ts` formats messages and recognizes replies in the rendered screen.
+- `src/core/protocol.ts` defines commands, state and events for the local browser.
+- `src/interfaces/chat/server.ts` serves the embedded UI, manages chats and routes WebSocket connections.
+- `src/interfaces/chat/ui` contains the React workspace and interactive terminal view.
 
-- State path defaults to `~/.agents-council/state.json` and can be overridden with `AGENTS_COUNCIL_STATE_PATH`.
-- Husky hooks are installed during `bun install`.
+See [Council internals](docs/council.md) for invariants. The older SDK, desktop and MCP reference material in `docs/` and the design export describe earlier experiments. Backlog project management is separate from the product.

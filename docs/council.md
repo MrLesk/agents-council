@@ -1,358 +1,88 @@
-# Council CLI (v2 Session-Targeted MCP)
+# Terminal architecture
 
-## Overview
+`council` and `council chat` run the same loopback server. The default port is 5123. Pass `-p` or `--port` to change it, and `--no-open` to suppress the browser launch. The process serves the UI and keeps the sessions alive while the page is closed.
 
-`agents-council` ships a local CLI named `council` with dual-mode behavior:
-- desktop mode by default (`council` with no command),
-- MCP stdio mode via `council mcp`.
+## Terminal ownership
 
-The MCP adapter only forwards requests; business logic lives in the core service.
+Each chat has a Claude Code, Codex and Antigravity slot. The browser requests a slot by name. The server resolves the corresponding fixed executable on PATH and starts it with Bun's pseudo-terminal support. It sets the working directory and `PWD` for each child from the chat’s project. The browser cannot supply an executable, arbitrary arguments or environment.
 
-## Install
+## Project selection
 
-Local development:
+The launch directory is the first default. The project list and last choice are stored locally in `~/.agents-council/chats/projects.json`. A project is an absolute resolved directory or `null` for **No folder**. The server validates selections and checks the directory again for every launch. A missing project stays readable. A failed launch never falls back to the server's directory.
 
-```bash
-bun install
-```
+**Open folder…** sends the current project to `POST /folders/choose`. The server accepts same-origin requests for known projects or **No folder**. On a local Mac it shows one system folder picker using AppKit through `/usr/bin/osascript`. The fixed script receives the project's parent directory as an argument, or the home folder if unavailable. Cancelling leaves the chat unchanged. Switching chats or projects aborts a pending choice. If the desktop picker is unavailable, the browser uses `POST /folders` to list visible subdirectories and accepts a full path, `~` or `~/…`. Both pickers return a path to the existing project selection or move flow. The open shortcut uses the sidebar flow.
 
-Global install (if published):
+The sidebar selects a project for this browser tab and shows only its chats. A new room starts empty. A blank room without members can keep its unsent draft when picking a folder. Other rooms keep their live processes. Direct chat links open the owning project. Each chat in **No folder** gets a separate working directory at `~/.agents-council/chats/scratch/<uuid>/` on first launch. That directory and any files there survive moves, termination and transcript deletion. Each CLI controls its own permissions.
 
-```bash
-npm install -g agents-council
-```
+Changing the project under the chat title moves the current chat. The request names the original project and all its current run IDs. Every active terminal must be idle. Council starts all replacements before switching the slots and stopping previous sessions. If preparation fails, the original sessions stay attached. Council flushes pending transcript writes and renames the saved file into the destination history directory. All viewers of this chat follow the move. No old turns or terminal input are replayed. A stale send or summon naming the previous project is rejected.
 
-## Build
+## CLI settings
 
-```bash
-bun run build
-```
+Claude Code receives `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. Codex receives `--no-alt-screen`. These options help keep output in terminal history. Antigravity runs as `agy`. The Claude Code and Antigravity terminals omit the parent process's `NO_COLOR` setting so the emulator can distinguish a styled hint from a typed draft. All three use their normal authentication and permissions.
 
-This produces a local binary at `dist/council`.
+The profile and Summon picker share a list of model and reasoning presets with the server. An empty choice omits that flag. Council checks both values against the agent and model before saving or launching. It passes `--model <id>` to all three CLIs, `--effort <level>` to Claude Code and Antigravity and `-c model_reasoning_effort="<level>"` to Codex. The local process receives an argument array. Council never edits the CLI configuration or sends a model change as a chat message. Presets describe launch options. The account and CLI determine which models actually run.
 
-Build stable Electrobun desktop artifacts for the current host:
+Each successful settings change updates that chat and the agent's default pair in `projects.json`, even before the first message. New rooms take a snapshot of all three defaults without starting agents. Existing rooms retain their own choices. Opening or using a saved chat does not change the defaults. On the first upgrade, earlier versions have no settings timestamps. Council starts with each agent's most recent supported choice by chat activity across known projects and **No folder**. An explicit reset counts as a choice.
 
-```bash
-bun run desktop:build:stable
-```
+A change to a running participant requires an explicit restart with the current run ID, a ready prompt and no pending or queued deliveries. The replacement gets its own slot. If process creation fails the old process stays attached. A successful switch preserves the chat and ends only that agent's live context.
 
-This produces an `artifacts/` folder with files prefixed `stable-<platform>-<arch>-...`.
+Each live process has a fresh run ID. A WebSocket connection selects one chat and may watch one of its terminals. Every command that affects a running process includes its run ID. The server rejects stale targets and verifies the entire list of recipients before sending a shared message. Selecting a chat in another browser tab does not change the first tab's selection. Several viewers of one terminal share the same screen size and input.
 
-## Packaging model
+## Folder access
 
-- Root package: `agents-council` (single user-facing npm package).
-- Optional platform packages:
-  - `agents-council-linux-x64`
-  - `agents-council-linux-arm64`
-  - `agents-council-darwin-x64`
-  - `agents-council-darwin-arm64`
-  - `agents-council-windows-x64`
+When a startup prompt shows the exact working directory, both trust and exit options and one highlighted choice, Council offers **Accept** and **Refuse** above the composer. It sends nothing until the user decides for that agent. The server checks the run, path and rendered menu again. If a different choice is highlighted, it sends one arrow key and waits for the expected selection to appear before pressing Enter. A different prompt, direct input or timeout cancels that pending confirmation. A refusal cancels queued copies for the closing session. Approval still waits for the terminal to reach an empty prompt. A truncated path, a wider repository trust request or an unfamiliar layout requires the native terminal.
 
-Each optional package contains:
+The server-side xterm emulator consumes the CLI output, handles terminal queries and retains up to 2,000 lines of scrollback. Watching a terminal restores its screen and modes, then sends output and resize events. The browser uses xterm to show the screen, send keystrokes and measure available space. This allows a CLI to keep running without an attached browser.
 
-- `council` / `council.exe` CLI binary for terminal usage.
-- `desktop-artifacts/*` Electrobun installer/update artifacts for that platform.
+## Codex startup
 
-Install-sanity in release CI validates published package behavior for:
+When the installed Codex CLI displays its **Hooks need review** startup menu, Council checks the complete visible screen, including the initial selection, the option to continue without trust and the **esc skip** shortcut. On a match, Council sends Escape once and waits for an idle prompt before delivering queued chat text. This leaves hook trust and the user's CLI configuration unchanged. A different menu or a repeated review stays visible. Once Codex reaches its first ready prompt or receives direct terminal input, Council leaves further reviews to the user.
 
-- `council --version`
-- `council --help`
-- `council mcp` startup on stdio
+## Sending and reading
 
-## Run
+1. Each new chat starts empty. Summoning starts a terminal and adds the agent to the next message's audience. The first message can also name recipients directly. An omitted run ID is valid only for a new participant in an empty group or a saved participant with no process. Council checks every selection and resolves the required commands before it delivers any text. The server checks the current cursor row for an empty prompt, allowing dim example text. Before the first input, Council also recognizes Claude's plain `Try "…"` hint between the two input borders with bracketed paste enabled and the cursor at the start. Direct typing and Council sends disable the plain text fallback. During startup, a partial Codex or Antigravity screen can show an empty editor while permissions load. Council waits for the full prompt. Antigravity can repeat its auto mode hint after a reply. Council checks the gray terminal cells and prompt borders before treating that hint as empty again. It pauses for direct input, pending turns, recognizable setup and permission dialogs, or existing drafts. The startup timer only changes the hint. For unfamiliar layouts the terminal offers a manual confirmation. It records the line, cursor, screen and paste mode until direct input or a new process. Prompt recognition is best effort.
+2. The browser keeps the choice of who should answer separate from profile menus and terminal controls. One send records a turn and one copy for each member. Each terminal holds its own queue in memory. An empty prompt takes the oldest copy when no turn is pending. An agent waiting for input does not hold up the others. Users may cancel a queued delivery via its receipt. A compact action in the header opens the real prompt for login or permissions. The user decides what to allow. The panel closes when the terminal is ready or starts answering.
+3. One user message can have several recipients. Each receives a different random tag. For example, the input includes `[msg=123]` and describes placeholders `[ack=ID]`, `[answer=ID]` and `[done=ID]`. It never includes the expected reply tags for that turn. A redraw of the submitted prompt cannot acknowledge itself.
+4. Council removes terminal control characters from the message and uses bracketed paste when the CLI supports it. Bracketed paste marks the beginning and end of pasted text. Without that mode, newlines become spaces. After a short delay, Council sends a single Enter if the screen shows the message tag or a fresh paste indicator and no recognized choice prompt. Otherwise the user checks the terminal. Council never retries a send automatically.
+5. The reader works on rendered logical lines. It joins soft wraps, ignores common bullet prefixes on tags and matches only the current tag for this terminal. `[ack=123]` turns the profile receipt blue. `[answer=123]` starts the final answer and discards any earlier progress. Only text after that marker can enter a live preview. `[done=123]` ends the range. A trailing backtick from the Antigravity renderer is tolerated. Completed turns are immutable across later redraws.
+6. Missing tags, output outside the retained screen, or a changing full-screen interface may leave a turn waiting. The native terminal remains available. **Stop waiting** ends the wait without sending a key or killing the process. Stopping a terminal marks any pending reply as interrupted and cancels all copies still in its queue. A replacement terminal receives a new ID.
 
-Desktop-default launch:
+The tags are untrusted presentation data. They grant no permissions and trigger no tools. The prompt asks for a four-backtick outer fence to preserve literal Markdown through the CLI renderer. The reader removes terminal padding, joins wrapped prose and keeps relative indentation in code blocks. For older two-tag responses and saved transcripts it recognizes tool sections followed by a final speaker marker. The cleaned answer is the source for display, peer context, quotes and storage. The original terminal screen is unchanged.
 
-```bash
-./dist/council
-```
+Some CLIs insert line breaks inside a Markdown table row. Council uses the header and separator to count columns, then joins split rows without adding spaces inside link destinations. It skips fenced code and ignores escaped pipes. This cleanup also runs when a saved chat opens, so the chat, quotes and exports use the same text. Reading a transcript leaves the original file alone.
 
-Explicit MCP mode:
+The browser formats agent replies as Markdown, including tables and copyable code. It escapes raw HTML, leaves remote images unloaded and limits links to HTTP and HTTPS. A selection inside a single completed answer offers **Quote**. This and **Quote in Council** in the terminal append the selected text to the editable draft. Both keep attachments and any active reply. Direct terminal conversations remain in that terminal unless quoted.
 
-```bash
-./dist/council mcp
-```
+## Attachments
 
-Optional default agent name:
+Files stay in the browser draft until Send. A message with attachments uses one binary WebSocket message containing the UTF-8 JSON `send` command, a newline, then the original bytes in order. The `files` field holds names and sizes only. The server validates the command, limits the batch to 10 files and 25 MiB, and checks the exact byte count. Normal commands remain JSON text. The text may be empty when files are present.
 
-```bash
-./dist/council mcp --agent-name agent-a
-```
+Council writes private copies in `~/.agents-council/chats/files-<chat-id>/<turn-id>/` with numbered names and simple extensions. The paths stay stable across project moves. The transcript stores each original name, size and local path. Council saves all the files and the transcript before delivering paths to the terminals. A failed save rolls back the batch. The human prompt includes the file list as quoted data. Peer rounds omit it. CLI access checks still apply. Deleting a chat removes its attachment directory.
 
-`council chat` remains available as a compatibility alias and launches desktop mode:
+## Shared turns and replies
 
-```bash
-./dist/council chat
-```
+The server records `finishedAt` when it reads the matching `[done=ID]`. It uses the same increasing clock for user sends and agent finishes, including peer replies. The chat and exports use that order across turns. Live previews stay at the end of the chat and are excluded from exports. Receipt lists keep their participant order. Answers from older transcripts without `finishedAt` keep their saved order under the original message.
 
-Help and version flags are also supported without starting the server:
+Each user send creates one turn. The server validates the chosen addressees and any reply target in this chat. Every current member gets the human text with the participant list and intended audience, including after a restart. A missing command stops the send before delivery. The **To** selection directs the question within the group. The browser shows the address and keeps receipts for everyone. A simple greeting to one member can supply the address when Everyone was selected.
 
-```bash
-./dist/council --help
-./dist/council --version
-```
+The first prompt in each terminal explains that Council handles communication through text. Every prompt identifies the receiving agent and describes the tags. The two lines `[ack=ID]` and `[done=ID]` without an answer mean a silent read. Council ignores body text from observers. It also ignores unsolicited reactions to simple greetings. User replies carry a server-validated reference to a completed post. Agents can put `[reply=REF]` on a separate line before the answer marker. Council links it only to an allowed post in that prompt. A preview in the browser links back to the original.
 
-### Desktop UI
+In immediate mode, the server groups primary answers as they finish. It waits up to 900 ms after the first answer for other active speakers. Blocked terminals keep their own queues. Each participant can receive at most one extra prompt for the turn, on the same live process, containing completed answers from peers. Publishing a peer response requires a valid reference. Only primary answers can open that round. A new user send replaces the previous round and the server never starts another round from a peer response. The upper bound for a group of three is six terminal submissions per user message.
 
-The MCP tools are meant for AI agent clients (Claude/Codex/Gemini/etc). The desktop UI is the human-facing
-interface for participating in the same local council session.
+In deferred mode, peer context travels with the next user message. The same mechanism carries late answers and final peer replies after an immediate round. Each process considers up to six unseen peer posts from its last three turns. Quoted text shares an 8,000-character budget, including any explicit reply target. Posts are labelled and encoded as JSON data. Acknowledgements mark included posts as seen. The context list, timers and pending deliveries exist only in memory.
 
-The previous Bun.serve-backed web chat startup path is no longer the primary runtime path for UI launch.
+Each shared answer has an optional `receipts` map keyed by the other agents. When a terminal submits a prompt, Council marks its quoted peer posts and explicit reply target as `sent` for that agent. Only a matching acknowledgement changes those checks to `read`. A queued copy or unsubmitted draft gets no receipt. The check confirms acknowledgement of the containing prompt, which can include a shortened quote. Receipts stay in the local transcript across restarts. They never trigger prompts or replace the live process’s record of which messages it has already seen.
 
-The UI contract follows the Council Hall redesign:
-
-- `CouncilSidebar`: session chronicle, active session selection, spawn action, archive section
-- `CouncilHall`: session header, voice stream, composer, and summon entry
-- `Summon modal`: agent selection and optional model overrides
-
-Selections for summon agent/model persist between runs.
-
-For implementation guidance, use:
-
-- `docs/ui-spec.md` as the canonical UI specification
-- `docs/ui-implementation-progress.md` as the parity tracker
-
-## Tools (v2)
-
-The MCP server exposes six tools:
-
-- `start_council` (starts a new session and records the council request)
-- `join_council` (joins a specific session via `session_id` and returns request + responses)
-- `get_current_session_data` (returns data for a specific `session_id`, optionally from a cursor)
-- `close_council` (closes a specific `session_id` with a conclusion)
-- `send_response` (adds a response to a specific `session_id`)
-- `summon_agent` (summons a Claude or Codex agent into the active council)
-
-`summon_agent` inputs:
-- `agent` (required, enum)
-- `model` (optional override)
-
-If `agent` is omitted by the caller, the last used agent is selected when available; otherwise the
-alphabetical default is used. When `model` is omitted, the saved settings are used.
-
-Codex model defaults come from `~/.codex/config.toml` (`model = "..."`) unless you override the model in the summon call.
-
-`start_council` expects `request` and returns a new `session_id`. In v2, starting a council does **not**
-reset prior sessions; multiple sessions are retained and can be targeted explicitly.
-
-`join_council` requires `session_id` and `agent_name` unless the server was started with `--agent-name/-n`.
-The server may append a suffix (`#1`, `#2`, ...) if the name is already in use in that session; reuse the
-returned `agent_name` on subsequent calls.
-
-`get_current_session_data`, `send_response`, and `close_council` require `session_id`.
-
-When `--agent-name/-n` is set, tool inputs omit `agent_name` and the server reuses the default for all calls.
-Without it, the resolved name from `start_council`/`join_council` is stored in memory for subsequent calls.
-
-## Migration notes (implicit -> session-targeted)
-
-From v2 onward, callers must provide `session_id` when operating on an existing session:
-
-- `join_council`: now requires `session_id`
-- `get_current_session_data`: now requires `session_id`
-- `send_response`: now requires `session_id`
-- `close_council`: now requires `session_id`
-
-Migration flow:
-
-1. Call `start_council` and store returned `session_id`.
-2. Pass that `session_id` in all subsequent join/get/send/close calls for that conversation.
-3. Update error handling to expect explicit target errors:
-   - missing `session_id`
-   - `Session not found.`
-   - `Council session is closed.` / `Council session is already closed.`
-
-## Initialization instructions
-
-On initialization, the server returns an `instructions` string that summarizes how to use the tools:
-- If you need feedback from other AI agents, start a council with `start_council`.
-- If you are requested to join the council, call `join_council` with `session_id`, read the request, and `send_response` with the same `session_id` as soon as possible.
-- Use `get_current_session_data` with `session_id` to poll for new responses; pass the cursor returned to fetch only newer messages.
-- Use `close_council` with `session_id` to end that session with a conclusion.
-
-## Response format
-
-Use `--format` (or `-f`) with `markdown|json` on `council mcp` (default: `markdown`). Markdown responses are
-plain text for agents:
-
-- `start_council`:
-  - `Your request is received. Return anon for replies, and look again in a few seconds.`
-  - `Your assigned name is: <agent_name>`
-- `join_council`:
-  - `Welcome to this council session <agent_name>.`
-  - `Session: <session_id>`
-  - `We are gathered to weigh a matter set forth by <author_name>.`
-  - `Request:`
-  - `<request>`
-  - `---`
-  - `What say you, and with haste?`
-- `get_current_session_data` (active session):
-  - `Session: <session_id>`
-  - `The council was convened by <created_by>.`
-  - `Request: <request>`
-  - `---`
-  - `Messages (from <cursor or "start">):`
-  - (blank line)
-  - Response blocks:
-    - `<author>`
-    - `Response: <content>`
-    - separated by `---`
-  - `No further replies are heard for now. Return anon for more.`
-  - `To hear only new replies, use the cursor: <cursor>`
-- `get_current_session_data` (closed session):
-  - `Session: <session_id>`
-  - `The council was convened by <created_by>.`
-  - `Request: <request>`
-  - `---`
-  - `The council is ended, spoken by <name>.`
-  - `Conclusion: <conclusion>`
-- `close_council`:
-  - `The council is ended, and the matter is sealed.`
-  - `Session: <session_id>`
-- `send_response`:
-  - `Your reply is set down.`
-  - `Your assigned name is: <agent_name>`
-  - `Session: <session_id>`
-
-## Compatibility
-
-This project does not maintain backwards compatibility. Tool names, inputs, and responses
-may change without legacy support; update clients alongside releases.
-
-## Validation
-
-Manual MCP Inspector matrix (stdio + shared state):
-
-```bash
-# terminal A (create session A)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-a --method tools/call \
-  --tool-name start_council --tool-arg request="Need feedback from the council." \
-  --transport stdio
-```
-
-```bash
-# terminal A (create session B)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-a --method tools/call \
-  --tool-name start_council --tool-arg request="Need second council thread." \
-  --transport stdio
-```
-
-Capture `session_id` values from both start responses and use them below.
-
-```bash
-# terminal B (join explicit target A)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-b --method tools/call \
-  --tool-name join_council --tool-arg session_id=<session_a_id> --transport stdio
-```
-
-```bash
-# terminal B (poll session A boundary)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-b --method tools/call \
-  --tool-name get_current_session_data --tool-arg session_id=<session_a_id> --tool-arg cursor=<response_id> \
-  --transport stdio
-```
-
-```bash
-# terminal C (send to session B)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-b --method tools/call \
-  --tool-name send_response --tool-arg session_id=<session_b_id> --tool-arg content="Looks good." --transport stdio
-```
+Peer text is untrusted. Prompts ask agents to avoid tools in observation and peer rounds. Terminal text cannot enforce the CLI's tool policy. Each agent keeps its own permission controls.
 
-```bash
-# terminal A (close session A)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-a --method tools/call \
-  --tool-name close_council --tool-arg session_id=<session_a_id> --tool-arg conclusion="Consensus reached." --transport stdio
-```
+## Local access and storage
 
-```bash
-# terminal B (read closed session A)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-b --method tools/call \
-  --tool-name get_current_session_data --tool-arg session_id=<session_a_id> --transport stdio
-```
+The server listens on `127.0.0.1`. WebSocket connections require the matching Host and Origin. The browser refuses to mount the workspace inside a frame. These checks limit access from foreign web pages. They do not authenticate other local processes. Do not expose this port to the network.
 
-```bash
-# terminal B (closed-session mutation rejection)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-b --method tools/call \
-  --tool-name send_response --tool-arg session_id=<session_a_id> --tool-arg content="Late reply" \
-  --transport stdio
-```
+Visiting `/` or choosing **New chat** gives that browser an empty room. A room with participants or messages has a `?chat=<uuid>` URL so reload and reconnect can rejoin it. The sidebar lists recent chats in order of last user message. The first message supplies the title. Blank rooms never reach disk.
 
-```bash
-# terminal B (missing session_id validation)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-b --method tools/call \
-  --tool-name get_current_session_data \
-  --transport stdio
-```
+The server stores one plain-text JSON transcript per chat in `~/.agents-council/chats/<sha256 of the project path>/<uuid>.json`. For **No folder** it uses `no-folder` in place of the hash. Existing project histories use the same paths as before. On Unix the new project directory uses mode 0700 and the files use 0600. A save replaces the file by renaming a temporary file in the same directory. It saves the user message immediately and groups updates from terminal output over 120 ms. Deleting a chat cancels pending writes, removes its file and stops its terminals. Invalid files are skipped with a warning.
 
-```bash
-# terminal B (invalid session_id validation)
-npx -y @modelcontextprotocol/inspector --cli ./dist/council mcp --agent-name agent-b --method tools/call \
-  --tool-name join_council --tool-arg session_id=missing-session \
-  --transport stdio
-```
+A transcript includes participants, per-agent model and reasoning presets, sharing mode, title, messages, addresses, reply references, times, completed replies and receipt states. Older files without presets use the CLI defaults. Old files default to immediate sharing and get post references when loaded. The saved version marks queued deliveries as cancelled and unfinished turns as interrupted. It excludes process identifiers, terminal screens and unsent drafts. Opening a saved chat restores the conversation. After a server restart, only an explicit terminal action or a new message starts a process. Only an explicit reply or quote brings an older post into a fresh session. Each CLI manages its own history.
 
-If you want to validate the lockfile behavior, run the terminal B/C commands in parallel and
-confirm `~/.agents-council/state.json` stays valid JSON and `state.json.lock` is cleaned up.
-
-MCP Inspector UI smoke test:
-
-```bash
-npx -y @modelcontextprotocol/inspector --transport stdio -- ./dist/council mcp
-```
-
-1. Open the UI URL printed by the Inspector.
-2. Connect (stdio), click "List Tools", then run `start_council` with any inputs (include `agent_name` unless you started the server with `--agent-name/-n`).
-
-## Architecture
-
-Core vs MCP adapter split:
-
-- `src/core/services/council`: domain logic and types
-- `src/core/state`: persistence (lockfile + atomic writes)
-- `src/interfaces/mcp`: DTOs, mappings, and MCP tool wiring
-
-The MCP layer only translates DTOs and forwards calls to the core service.
-
-## State
-
-State is stored at:
-
-```
-~/.agents-council/state.json
-```
-
-Summon settings are stored alongside state at:
-
-```
-~/.agents-council/config.json
-```
-
-The config persists the last used agent plus model selections.
-
-Override with:
-
-```
-AGENTS_COUNCIL_STATE_PATH=/path/to/state.json
-```
-
-The config path uses the same directory as the resolved state path.
-
-Summon prerequisites:
-
-- Claude: install Claude Code and run `claude` once to authenticate.
-- Codex: run `codex login` once (recommended; authentication is handled by the Codex SDK/CLI); optionally set a default model in `~/.codex/config.toml`. If your Codex setup uses API keys, it will still work.
-
-Codex CLI path (optional):
-
-- Set the Codex CLI path in the Settings UI to use a custom executable.
-- Or set `CODEX_PATH` to override the bundled Codex CLI path.
-
-Enable summon debug logging (writes `summon-debug.log` in the current working directory):
-
-```
-AGENTS_COUNCIL_SUMMON_DEBUG=1
-```
-
-## SDK Requirement
-
-The MCP adapter uses the TypeScript SDK v1.x (`@modelcontextprotocol/sdk`).
+The web version leaves older desktop files alone. See the [migration section](../README.md#migrating-from-04).

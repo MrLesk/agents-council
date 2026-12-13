@@ -1,3 +1,4 @@
+import "@xterm/xterm/css/xterm.css";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
@@ -7,4 +8,4 @@ if (!container) {
   throw new Error("Root element not found.");
 }
 
-createRoot(container).render(<App />);
+if (window.top === window.self) createRoot(container).render(<App />);

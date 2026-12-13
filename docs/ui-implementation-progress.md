@@ -1,3 +1,5 @@
+> Historical desktop tracker. See the [browser checklist](ui-spec.md) for the current interface.
+
 # Council Hall Redesign Parity Tracker
 
 ## Scope

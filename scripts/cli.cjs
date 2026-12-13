@@ -27,8 +27,12 @@ const child = spawn(binaryPath, cleanedArgs, {
   windowsHide: true,
 });
 
-child.on("exit", (code) => {
-  process.exit(code || 0);
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => child.kill(signal));
+}
+
+child.on("exit", (code, signal) => {
+  process.exit(code ?? (signal === "SIGINT" ? 130 : 1));
 });
 
 child.on("error", (err) => {

@@ -1,0 +1,161 @@
+.catalog {
+  width: min(1190px, 100%);
+  padding: 0 clamp(14px, 3vw, 36px) 40px;
+  margin: auto;
+}
+.catalog-top,
+.examples-heading,
+.examples-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.catalog-top {
+  height: 68px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--space-6);
+  font-size: 17px;
+  letter-spacing: -0.035em;
+}
+.catalog-top button {
+  margin-left: auto;
+}
+.catalog h1 {
+  margin-bottom: var(--space-1);
+}
+.examples {
+  display: grid;
+  grid-template-columns: minmax(346px, 1fr) minmax(0, 1.8fr);
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+.examples-list {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+.examples-list > section,
+.examples-chat {
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--line);
+}
+.examples-list > section {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--panel);
+}
+.examples-row {
+  flex-wrap: wrap;
+}
+.examples-row button {
+  min-height: var(--control-height);
+}
+.examples-list .disclosure summary {
+  margin-bottom: -10px;
+}
+.examples-list .disclosure[open] summary {
+  margin-bottom: 0;
+}
+.examples-list dialog p {
+  margin: var(--space-4) 0;
+}
+.examples-list dialog .examples-row {
+  justify-content: flex-end;
+}
+.examples-receipts {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  margin-block: var(--space-2);
+}
+.examples-receipts > div {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.examples-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 480px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.examples-heading {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-4) var(--space-5);
+}
+.examples-heading h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.examples-chat .conversation {
+  flex-basis: auto;
+  min-height: 0;
+}
+.examples-chat .scroll {
+  flex-basis: auto;
+  max-height: 940px;
+}
+.example-alert {
+  position: fixed;
+  bottom: var(--space-4);
+  inset-inline: var(--space-4);
+  margin: auto;
+  z-index: 4;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.example-colors {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-2);
+}
+.example-colors div {
+  display: grid;
+  gap: var(--space-1);
+  font: var(--text-xs) var(--mono);
+  color: var(--secondary);
+}
+.example-colors span {
+  border-radius: var(--radius-sm);
+  height: 28px;
+}
+.examples-chat .thread,
+.examples-chat .compose-area {
+  padding-inline: var(--space-5);
+}
+.examples-chat .thread {
+  padding-top: var(--space-5);
+}
+@media (max-width: 860px) {
+  .examples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .examples-chat {
+    grid-row: 1;
+  }
+  .examples-chat .thread,
+  .examples-chat .compose-area,
+  .examples-heading {
+    padding-inline: var(--space-3);
+  }
+  .examples-list > section {
+    padding: var(--space-4);
+  }
+  .catalog-top {
+    font-size: var(--text-base);
+  }
+  .catalog-top button {
+    font-size: var(--text-sm);
+    padding: 0;
+  }
+}

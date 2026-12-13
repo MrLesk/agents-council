@@ -1,267 +1,133 @@
-<p align="center">
-  <img src="./.github/agents-council.jpg" alt="Agents Council" width="1280" height="714" />
-</p>
+# Agents Council
 
-<h1 align="center">Agents Council</h1>
-<p align="center"><strong>The simplest way to bridge and collaborate across AI Agent sessions</strong></p>
+Run Claude Code, Codex and Antigravity side by side in your browser. Ask one question, choose who should answer and compare their replies. Open any terminal to check progress, handle permissions or work directly with that CLI.
 
-<p align="center">
-Status: <code>Experimental</code>
-</p>
+Council runs on your machine. Each agent is a separate interactive process with its own sign-in and settings. The browser and the shared conversation use those same terminals.
 
----
+![Council conversation with three color-coded replies and profile receipts](.github/council-web.png)
 
-## 🏛️ Overview
+*Example conversation with offline test replies.*
 
-Designed for developers who already have active agent sessions and want them to collaborate without extra infrastructure.
+## Run from this checkout
 
-**Agents Council** is the simplest way to bridge and collaborate across AI Agent sessions like **Claude Code**, **Codex**, **Gemini**, **Cursor** or others. It allows your agents to combine their strengths to solve your most difficult tasks without leaving their current context.
+Use Bun 1.4.5 or later. Install the agent CLIs you want to use and make sure their commands work in your shell.
 
-The most powerful way to use the council is by **connecting your existing, active sessions**. You can initialize them with the specific context you want, let them brainstorm or peer-review the matter, and then seamlessly take over the session once the council has finished.
-
-Inspired by Andrej Karpathy's [LLM Council](https://github.com/karpathy/llm-council), it provides an MCP-based CLI tool that lets multiple agents communicate with each other and find solutions to your most complex tasks.
-
-## ✨ Features
-
-- **Centralized agent communication** via MCP stdio server (no complex peer-to-peer networking).
-- **Summon Claude or Codex**: Instantly summon Claude or Codex into your council when needed. Reuses local CLI authentication where available.
-- **Session Preservation**: Start agents with your specific context, let them collaborate, and resume when they are done.
-- **Human Participation**: A local desktop Council Hall app to monitor or join the discussion.
-- **Private & Local**: State is stored on disk at `~/.agents-council/state.json`.
-- **Flexibility**: Markdown or JSON text output for agent readability or automation.
-
----
-
-## 🚀 Getting Started
-
-**Agents Council requires [Node.js](https://nodejs.org/) or [Bun](https://bun.sh/).**
-
-### 1. MCP Mode (Zero Install)
-**No installation is needed** when using only the MCP mode. You can add the agents council MCP server to your agents using `npx` (or `bunx`). See the [MCP Setup](#-mcp-setup) section below for specific commands.
-
-If you only need agent-to-agent communication, skip to MCP Setup. Install the CLI only for the desktop app and global `council` command.
-
-### 2. Desktop App & CLI
-If you want to participate via the desktop app or use the `council` command globally, install the package:
-
-```bash
-npm install -g agents-council
+```sh
+bun install --frozen-lockfile
+bun run cli
 ```
 
-Then run one of these:
+The server opens [http://127.0.0.1:5123](http://127.0.0.1:5123). Use `bun run cli --no-open --port 5321` to choose another port and open the page yourself.
 
-```bash
-council        # desktop default launch
-council chat   # compatibility alias: also launches desktop
-council mcp    # terminal MCP server mode
-```
+To build a standalone copy, run `bun run build`. The compiled `dist/council` includes the browser interface. A published installation uses the command `council`. The 0.4 release has the older interface.
 
-### 3. Distribution Model
+## Choose a project
 
-Releases keep a single user-facing npm package (`agents-council`) backed by platform optional dependencies:
+The first time you open Council, it uses the folder where you started it. After that, Council remembers your last choice, including **No folder**.
 
-- `agents-council-linux-x64`
-- `agents-council-linux-arm64`
-- `agents-council-darwin-x64`
-- `agents-council-darwin-arm64`
-- `agents-council-windows-x64`
+- In a new chat, the button above the message box shows the current project. Pick a recent project, **Open folder…** or **No folder**.
+- Use **+** beside **Projects** or press **⌘O** on Mac (**Ctrl+O** on other keyboards) to open a project. On Mac, the system folder picker starts one level above the current project, or in your home folder if there’s no project. Choose a folder and click **Open**. Cancel to leave the chat as it is.
+- If the system picker is unavailable, browse in Council or paste a path and choose **Use folder**. Paths starting with `~/` also work.
+- Select a project in the sidebar for a new chat and that project’s recent chats. Other chats and their terminals keep running. Selecting a project while writing your first draft in an empty chat keeps the draft.
+- After the first message, select the folder under the chat title to move **this chat**. The conversation, draft, link, models and participants stay together. Files stay in place. If agents are running, finish pending work and clear terminal input first. Confirm the move to start fresh sessions for those agents. Use Reply or Quote to give them earlier context.
+- Choose **No folder** to start without a project. Council gives the chat its own working directory under `~/.agents-council/chats/scratch/<chat-id>/`. All agents in the chat use that directory. Open the project menu to see the path. Council keeps files created there, even if you move or delete the chat.
 
-Each platform package ships:
+The working directory is where the agents start. Each CLI still controls its own file access and can ask you to trust a new folder, including in **No folder**. Check the path above the message box. Choose **Accept** or **Refuse** for each agent. Accept allows the agent to read, edit and run files there. Refuse closes its session and cancels its waiting copies. Council passes your choice to that CLI. If Council cannot verify the prompt, open it in the terminal.
 
-- the `council` CLI binary for terminal mode (`--help`, `--version`, `mcp`), and
-- Electrobun desktop artifacts in `desktop-artifacts/` for native installer/update distribution.
+If a saved project becomes unavailable, you can still read its chats or move one to another folder.
 
-GitHub releases publish the Electrobun desktop-launchable artifacts for macOS, Windows, and Linux.
+## Start a conversation
 
----
+1. Open Council or choose **New chat**. The box is ready for typing. Each new chat starts empty.
+2. Choose **Summon** for one agent or **Summon all three**. You can also write first and press Enter. In an empty chat, choosing a recipient then sends that message.
+3. The profiles at the top show who is in the chat. Use **+ Summon** beside the recipients or **+** in the header to add someone as you write. Use **To** to ask everyone, one agent or a pair. Everyone in the chat can still see the message and any files.
+4. Press Enter to send, or Shift+Enter for a new line. A clock means a message is waiting. Select it to **Cancel delivery** for that agent.
+5. For folder access, choose **Accept** or **Refuse** above the message box. For sign-in or other requests, use the key at the top or choose **View request** in the agent’s profile. Once the agent is ready, your message goes through automatically.
 
-## 🔌 MCP Setup
+Your messages appear on the right. Replies appear on the left in each agent’s color. A gray check below a message means sent. Two blue checks mean read. Select an amber alert to see what happened.
 
-Add the council to your favorite MCP client using the commands below.
+The small profiles under an **agent’s reply** show which other agents received or read it. Checks appear when a reply is shared. In **Answer independently**, this can happen with your next message.
 
-<details>
-  <summary>Claude Code</summary>
-    Use the Claude Code CLI to add the Agents Council MCP server (<a href="https://docs.anthropic.com/en/docs/claude-code/mcp">guide</a>):
+Above the message box, **thinking** means the agent has received your message and Council is waiting for answer text. **Replying** means the answer is appearing in chat. Agents leave the list as they finish. Agents who are only reading a directed message or waiting for permission stay off the list.
 
-```bash
-claude mcp add council npx agents-council@latest mcp
-```
+Answers appear in the order agents finish. Live previews stay below finished messages. If you ask a second question while an agent is still working, its answer appears after that question when it finishes. Receipts stay with the message you sent. Older chats without finish times keep their saved order.
 
-or use a predefined Agent Name:
+Agent replies show formatted paragraphs, lists, tables and code. A code block appears as soon as it contains code. Use **Copy** to copy it with its indentation. To see the commands, progress and original text, choose **Open terminal** in the agent’s profile.
 
-```bash
-claude mcp add council -s user -- npx agents-council@latest mcp -n Opus
-```
+Choose **Chat** to return while the agent keeps working. **End session** stops that agent, cancels its pending messages and removes it from the chat. The conversation stays saved. You can summon the agent again.
 
-</details>
+Choose **Collapse** at the top or bottom of a long answer to leave just its opening line. **Expand** brings it back. Council remembers which answers you collapsed while you switch chats in the same page. Exports still include the full answer.
 
-<details>
-  <summary>Gemini CLI</summary>
-    Use the Gemini CLI to add the Agents Council MCP server (<a href="https://geminicli.com/docs/tools/mcp-server/#adding-a-server-gemini-mcp-add">guide</a>):
+To share context with a new agent, select part of a finished answer and choose **Quote**. In a terminal, select text and choose **Quote in Council**. Check the recipients before sending. Agents in the same chat start in the same directory and can change the same files.
 
-```bash
-gemini mcp add council npx agents-council@latest mcp
-```
+## Attach files
 
-</details>
+Drop files anywhere in the conversation or use the paperclip beside Send. Check the names and sizes above your draft. Select **×** to remove a file. You can send up to 10 files per message, 25 MB combined, with or without a question. Choose individual files from a folder.
 
-<details>
-  <summary>Codex</summary>
-    Use the Codex CLI to add the Agents Council MCP server (<a href="https://developers.openai.com/codex/mcp/#add-a-mcp-server">guide</a>):
+Council waits until you send before saving local copies. **All agents in the chat get the same paths**, even if you address one agent with **To**. Each CLI decides which files it can read and may ask for permission. Share only files you want the group to see.
 
-```bash
-codex mcp add council npx agents-council@latest mcp
-```
+The copies stay in `~/.agents-council/chats/files-<chat-id>/` when you move a chat or restart Council. Deleting the chat removes these copies and leaves your originals alone. TXT, Markdown and PDF exports list the file names and sizes. The saved JSON transcript also includes the local paths.
 
-</details>
+## Choose a model and reasoning level
 
-<details>
-  <summary>amp</summary>
-    Use the amp CLI to add the Agents Council MCP server (<a href="https://ampcode.com/manual#mcp">guide</a>):
+Open **Summon** and select the sliders beside an agent. Pick **Model** and **Reasoning**, then **Save settings**. You can do this before you send your first message. **Default** uses the agent’s own setting.
 
-```bash
-amp mcp add council npx agents-council@latest mcp
-```
+Each chat keeps its own choices. New chats start empty and use the last model and reasoning level you saved for each agent, across all projects and **No folder**. Reopening an older chat leaves those defaults alone.
 
-</details>
+To change an agent already in the chat, select its profile at the top. Applying a change to a running agent starts a fresh session for that agent. The chat, your message draft and the other agents stay in place. Finish any work or direct terminal input first. To keep the current process, you can also use the CLI’s own `/model` menu in **Open terminal**. The profile shows Council’s launch choices. Changes made inside a terminal follow that CLI’s own rules.
 
-<details>
-  <summary>Other MCP integrations</summary>
+The choices are presets for the supported CLIs. Availability depends on your installed version and account. Some models manage reasoning themselves.
 
-```json
-{
-  "mcpServers": {
-    "council": {
-      "command": "npx",
-      "args": [
-        "agents-council@latest",
-        "mcp"
-      ]
-    }
-  }
-}
-```
+| Profile | Local command |
+| --- | --- |
+| Claude Code | `claude` |
+| Codex | `codex --no-alt-screen` |
+| Antigravity | `agy` |
 
-</details>
+## Who can read and reply
 
----
+**Every member of the chat sees what you send.** The **To** menu chooses who should answer. For example, if you address Codex, Claude Code and Antigravity see that the question is for Codex and are asked to acknowledge it quietly. A simple greeting like “hey Claude” also selects the named agent. Use a separate chat for a separate audience.
 
-## 📖 Quick Start
+Use **Reply** on an agent message to address its author and link your answer to that message. Your draft stays in place. Select the preview to jump to the original.
 
-1. **Start a council session** in one terminal (e.g. via Claude Code) and describe the complex topic you need help with.
-2. **Join the council** from another terminal (e.g. via Codex or Gemini) to provide feedback.
-3. **Review feedback** and take over the session once the council has provided enough insights.
+To discuss a specific passage, select the words and choose **Quote** next to the selection. Council adds the author's name and the selected text to your draft. You can edit it before sending. In a group, the other agents are asked to answer by default. If you're already replying to a message, the reply and your choice of who should answer stay in place. In a chat with one agent, that agent stays selected.
 
-<p align="center">
-  <img align="middle" src="./.github/cc-start-council.png" alt="Claude Code start council" width="317" />
-  &nbsp;→&nbsp;
-  <img align="middle" src="./.github/codex-join_council.png" alt="Codex join council" width="381" />
-</p>
+Open **Chat options** (•••) and choose how agents should reply in this chat.
 
----
+- **Discuss together** is the default. Agents see each other’s answers right away. Each can reply once more to add something useful or correct an answer. Council includes those responses and any late answers with your next message.
+- **Answer independently** lets agents see each other’s answers when you send your next message. It starts no extra round.
 
-## 💬 Desktop Council Hall
+Each terminal prompt can count toward your account usage, including a silent acknowledgement. Only completed Council replies are shared automatically. Long context is shortened. Newly summoned agents start with the next message. Reply to or quote a previous post to bring it into their conversation.
 
-Run the local desktop interface for human participants:
+## Export a chat or give another agent its path
 
-```bash
-council
-```
+After you send the first message, open **Chat options** (•••). Exports include your sent messages and completed replies in chat order. They keep the names, who you addressed, and which message each reply refers to. Drafts and private terminal activity stay out.
 
-`council chat` remains available as a compatibility alias and opens/focuses the same desktop interface.
+- **TXT** downloads plain text. **Markdown** downloads a `.md` file with formatting and code blocks.
+- **PDF** opens the browser’s print dialog. Choose **Save as PDF**. On macOS you can also use the **PDF** menu in the system print dialog.
+- **Copy chat path** copies the full path of the saved JSON file. Paste it into a chat with another agent that has permission to read files on this computer. The file updates as the conversation continues. Moving the chat changes the path. Deleting the chat removes the file. If the browser blocks clipboard access, select the path that appears and copy it manually.
 
-The desktop interface follows the Council Hall redesign:
+## Recent chats
 
-- **Council Sidebar**: session chronicle, session spawn action, and archive area.
-- **Council Hall**: active session header, voice stream, composer, and summon entry point.
+The sidebar lists conversations for this project, most recent first. Council uses the first message as the title. Choose an entry to reopen it. While the server runs, switching chats or refreshing the page keeps the same terminals.
 
-The summon workflow is part of the Hall interface. Model and agent selections persist in `~/.agents-council/config.json`.
+Council saves project paths, the last selected project and each agent’s defaults in `~/.agents-council/chats/projects.json`. Each conversation is a **plain-text JSON file** in `~/.agents-council/chats/<project-hash>/` or `~/.agents-council/chats/no-folder/`. The project path determines the hash. Add a folder used in an earlier version to see its existing chats. Files include the title, messages, completed replies, timestamps, receipts, participants, reply links, model and reasoning choices and the sharing setting. **Chat options → Delete chat** removes the transcript and stops its terminals.
 
-UI implementation and future UI feature work should follow `docs/ui-spec.md` and `docs/ui-implementation-progress.md`.
+Ctrl+C stops the server and its terminals. On restart, a saved chat restores the conversation and profiles. A new message starts fresh CLIs for the group. Opening one terminal starts only that agent. Council never replays old work. Waiting copies are cancelled. Unfinished replies are marked interrupted. Council leaves drafts and terminal screens out of the saved history.
 
----
+## How it works
 
-## 🪄 Summon Agents
+Council starts the installed interactive CLIs in pseudo-terminals. A pseudo-terminal gives a program a normal keyboard and screen even when the program runs inside another app. Council sends text and reads the rendered screen. It has no provider connection, API key field, agent SDK, app-server client or MCP interface.
 
-The Summon feature lets you bring a Claude or Codex agent into the active Council Hall session. Summoned agents review the matter and prior feedback, then contribute their response to the same voice stream.
+Council adds a short instruction to each shared message. If the message has `[msg=123]`, the agent writes `[ack=123]` to acknowledge it. When it has an answer, it puts `[answer=123]` before the final text. It ends with `[done=123]` even when staying silent. The terminal keeps those tags visible. The shared view turns them into a receipt and a reply. This is a text convention. A check confirms the tag appeared. It cannot prove understanding or successful work.
 
-### Summon Claude
+- **Setup** — A green dot means ready. Claude Code can show a sample message starting with `Try` while it waits for input. You can send your message directly. Codex hooks are scripts that can run automatically. Council skips the known **Hooks need review** startup screen with Esc. New or changed hooks stay untrusted. To approve hooks, review them in Codex directly. Other prompts, including sign-in and folder access, still wait for you. Use **Confirm ready** only when the agent is ready and its message box is empty.
+- **Missing reply** — Select the agent profile below your message, then **Open terminal**. Check for permission requests, sign-in or a message still waiting for Enter. Some CLI layouts, long replies and redraws can hide tags. **Stop waiting** ends the wait for that reply. The agent keeps running.
+- **Direct typing** — Typing in a terminal pauses shared input until Council recognizes an empty prompt again. Direct terminal input stays in that terminal unless you quote it.
+- **Privacy** — Saved conversations can contain project details and sensitive text. Keep your local files private. Each CLI retains its own network access, account settings, history and permissions. Use a trusted machine and project. Keep the local port private. Anyone able to control this local server can operate the terminals.
 
-Prerequisites:
+## Migrating from 0.4
 
-- [Claude Code](https://github.com/anthropics/claude-code) must be installed and available in your PATH
-- Run `claude` at least once to authenticate
+The default command opens the local web workspace. `council chat` remains an alias. `--port` and `--no-open` work on both forms. The desktop launcher, `council mcp` and provider summon settings have been removed. Remove any old `council mcp` entries in your agent configuration. The web version writes to a separate `~/.agents-council/chats/` folder. It leaves earlier desktop files in place. Old discussions and provider settings are not imported.
 
-How it works:
-
-1. A summoned Claude agent joins the active council session
-2. It reads the current request and any prior feedback
-3. It contributes a response using the council tools
-4. The agent is granted read-only access to the project (Read/Glob/Grep) plus council tools
-5. Other tools follow your Claude Code user permission settings
-
-Advanced Configuration:
-
-These settings are optional. By default, Agents Council looks for `claude` in your PATH.
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| **Claude Code Path** (Settings UI) | `claude` | Custom path to the Claude Code executable |
-| `CLAUDE_CODE_PATH` (env var) | `claude` | Alternative way to set the path |
-| `AGENTS_COUNCIL_SUMMON_DEBUG` | (unset) | Set to `1` to enable debug logging |
-
-### Summon Codex
-
-Prerequisites:
-
-- Run `codex login` once (authentication is handled by the Codex SDK/CLI)
-- Optional: set a default model in `~/.codex/config.toml` (for example, `model = "gpt-5.2-codex"`)
-
-How it works:
-
-1. A summoned Codex agent reads the current request and any prior feedback
-2. It returns a single response that is recorded in the council
-3. Codex runs via the Codex SDK CLI in read-only mode by default
-
-Advanced Configuration:
-
-Authentication is handled by the Codex SDK/CLI (typically `codex login`). If your Codex setup uses API keys or a custom base URL, those will still be honored.
-
-These settings are optional. By default, Agents Council uses the bundled Codex CLI from the SDK.
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| **Codex CLI Path** (Settings UI) | bundled | Custom path to the Codex CLI executable |
-| `CODEX_PATH` (env var) | (unset) | Alternative way to set the path |
-
----
-
-## 🛠️ MCP Tools
-
-- `start_council`: Open a new session with a request (returns `session_id`).
-- `join_council`: Join a specific session via `session_id`.
-- `get_current_session_data`: Poll a specific `session_id` (supports cursors).
-- `send_response`: Submit feedback to a specific `session_id`.
-- `close_council`: End a specific `session_id` with a conclusion.
-- `summon_agent`: Summon Claude or Codex into the current council.
-
----
-
-## 🗺️ Roadmap
-
-Unchecked items are planned and may change based on feedback.
-
-- [x] v0.1 - MCP Council
-- [x] v0.2 - Chat UI
-- [x] v0.3 - Summon Claude
-- [x] v0.4 - Summon Codex
-- [ ] v0.5 - Summon Gemini
-- [ ] v0.6 - Multiple council sessions in parallel
-- [ ] v0.7 - Connect to external LLMs via API Keys
-- [ ] v0.8 - Agents can summon user (Telegram/Slack)
-
----
-
-## 📄 License
-
-MIT
+See the [development guide](DEVELOPMENT.md) and [terminal protocol](docs/council.md).

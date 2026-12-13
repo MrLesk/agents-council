@@ -1,3 +1,5 @@
+> Historical implementation plan for the retired MCP version. The current development guide is [DEVELOPMENT.md](DEVELOPMENT.md).
+
 # Plan
 
 Build a Bun + TypeScript CLI (npm package: `agents-council`, binary: `council`) that exposes an MCP stdio server through `council mcp`. The MCP interface must use the TypeScript MCP SDK v1.x only (no 2.x). Core domain logic lives in `src/core` and is consumed by the MCP interface layer.
