@@ -1,3 +1,4 @@
+import { profiles } from "../../../../agents/catalog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Command, Event, Workspace } from "../../../../core/protocol";
 
@@ -25,6 +26,10 @@ export function useCouncil() {
       socket.onmessage = ({ data }) => {
         const event: Event = JSON.parse(data);
         if (event.type === "workspace") {
+          if (event.catalog) {
+            profiles.clear();
+            for (const profile of event.catalog) profiles.set(profile.id, profile);
+          }
           room = event.room.id;
           const query = event.room.turns.length || event.room.slots.some((s) => s.member) ? `?chat=${room}` : "";
           if (location.search !== query) history.replaceState(null, "", location.pathname + query);

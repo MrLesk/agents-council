@@ -1,3 +1,4 @@
+import "../../../../agents/registry";
 import { expect, test } from "bun:test";
 import { ArrowRight, X } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";

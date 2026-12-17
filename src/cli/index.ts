@@ -1,8 +1,10 @@
+import { addAdapter, removeAdapter, loadAdapters } from "../agents/plugins";
+import { adapterFor, agentIds } from "../agents/registry";
 import { createInterface } from "node:readline";
 import { Command, InvalidArgumentError } from "commander";
 import { version } from "../../package.json";
 import { serveCouncil } from "../interfaces/chat/server";
-import { messageLimit, names } from "../core/protocol";
+import { messageLimit, nameOf } from "../core/protocol";
 import { consultation, recipients, type Result } from "./ask";
 
 function parsePort(value: string) {
@@ -26,6 +28,9 @@ function openBrowser(url: string) {
   }
 }
 
+// A broken adapter must be removable without evaluating it again.
+if (!(process.argv[2] === "agent" && process.argv[3] === "remove")) await loadAdapters();
+const choices = agentIds().join(", ");
 const defaultTimeout = "300";
 const askGuide = `Ask one question
   council ask --to claude,antigravity "Review this change. What could break?"
@@ -63,9 +68,18 @@ ${talkGuide}
 
 Choosing agents
   Both commands require --to. List one or more agents separated by commas.
-  Use claude, codex or antigravity (also agy). Council runs the installed
-  commands in this folder with your saved model and reasoning settings.
-  To sign in or review folder access, run claude, codex or agy here first.
+  Choose by ID (${choices}) or name, such as Antigravity for agy.
+  Council starts each command in this folder without arguments. When
+  supported, Council sets saved preferences through the agent’s /model
+  menu after startup. For sign-in or folder access, open the agent here first.
+
+Adding agents
+  council agent list             Show agent IDs, names and commands
+  council agent add ./agent.ts   Install a trusted local adapter
+  council agent remove example   Remove an installed adapter by ID
+
+  An adapter runs as local code. Only add files you trust. Install the
+  agent’s own command separately. Restart any open server to see changes.
 
 How agents share replies
   Agents can comment on each other's answers once per question. Each message
@@ -98,6 +112,21 @@ For scripts and other agents
   Check stderr for save errors.`,
   );
 
+const agentCommand = program.command("agent").description("Manage local terminal adapters.");
+agentCommand
+  .command("list")
+  .description("List agent IDs, names and commands.")
+  .action(() => {
+    for (const id of agentIds()) {
+      const { name, command } = adapterFor(id);
+      console.log([id, name, command ?? id].join("\t"));
+    }
+  });
+agentCommand
+  .command("add <file>")
+  .description("Run and install a trusted local adapter (.ts, .js or .mjs).")
+  .action(addAdapter);
+agentCommand.command("remove <id>").description("Remove a local adapter and keep its messages.").action(removeAdapter);
 program.action(openWorkspace);
 program.command("chat").description("Open the browser workspace (default)").action(openWorkspace);
 
@@ -136,10 +165,10 @@ function report(result: Result, json: boolean) {
   if (result.error) console.error(result.error);
   const messages = [];
   for (const reply of result.replies) {
-    if (reply.error) console.error(`${names[reply.agent]} — ${reply.error}`);
+    if (reply.error) console.error(`${nameOf(reply.agent)} — ${reply.error}`);
     else if (reply.text) {
       const parent = result.replies.find((p) => p.ref === reply.replyTo);
-      const label = parent ? `${names[reply.agent]} to ${names[parent.agent]}` : names[reply.agent];
+      const label = parent ? `${nameOf(reply.agent)} to ${nameOf(parent.agent)}` : nameOf(reply.agent);
       messages.push(`${label}\n${reply.text}`);
     }
   }
@@ -152,7 +181,7 @@ type Options = { to?: string; timeout: string; independent?: boolean; json?: boo
 function feedback(name: string) {
   return program
     .command(name)
-    .option("--to <agents>", "comma-separated agents (claude, codex, antigravity or agy)")
+    .option("--to <agents>", `comma-separated agents (${choices})`)
     .option("--independent", "skip the extra round of comments on each other’s answers")
     .option("--timeout <seconds>", "maximum wait per question", defaultTimeout)
     .option("--save", "save this conversation to the project’s chat history on exit")
@@ -199,7 +228,7 @@ async function run(options: Options, talk: boolean, input?: string) {
     try {
       if (!lines) return report(await chat.ask(first ?? ""), json);
       if (prompt) {
-        console.error(`Talking with ${group.map((a) => names[a]).join(", ")}. Type /exit to finish.`);
+        console.error(`Talking with ${group.map((a) => nameOf(a)).join(", ")}. Type /exit to finish.`);
         lines.prompt();
       }
       for await (const line of lines) {

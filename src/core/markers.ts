@@ -1,4 +1,7 @@
-import { agents, messageLimit, names, type Agent, type Reply, type Slot, type Turn } from "./protocol";
+import { findAgent, adapterFor } from "../agents/registry";
+import type { TerminalView } from "../agents/adapter";
+import { arrowPrompt } from "../agents/prompt";
+import { messageLimit, nameOf, type Agent, type Reply, type Slot, type Turn } from "./protocol";
 import { cleanAnswer } from "./answer";
 import type { Terminal } from "@xterm/headless";
 
@@ -12,8 +15,8 @@ export interface Delivery {
 // Match only a greeting on its own. Mentioning an agent in a question
 // should not silently change who was addressed.
 export function greetedAgent(text: string) {
-  const name = /^(?:hey|hi|hello)[, ]+@?([a-z]+(?: [a-z]+)?)[.!?, ]*$/i.exec(text)?.[1]?.toLowerCase();
-  return agents.find((agent) => name === agent || name === names[agent].toLowerCase());
+  const name = /^(?:hey|hi|hello)[, ]+@?([^\n]+?)[.!?, ]*$/i.exec(text)?.[1];
+  return name ? findAgent(name) : undefined;
 }
 
 export function observing({ turn, reply, followUp }: Delivery) {
@@ -29,7 +32,7 @@ function quote(post: Reply, limit: number) {
   const text = post.text ?? "";
   return quotedData({
     ref: post.ref,
-    from: names[post.agent],
+    from: nameOf(post.agent),
     replyTo: post.replyTo,
     text: text.length > limit ? `${text.slice(0, limit)}…` : text,
   });
@@ -38,10 +41,10 @@ function quote(post: Reply, limit: number) {
 // Never put a literal receipt for this turn in the input. CLIs redraw pasted text.
 export function prompt(id: string, delivery: Delivery, peers: Reply[], first: boolean, bracketedPaste: boolean) {
   const { turn, reply, parent, followUp } = delivery;
-  const addressed = turn.to?.map((agent) => names[agent]).join(", ") ?? "Everyone";
+  const addressed = turn.to?.map((agent) => nameOf(agent)).join(", ") ?? "Everyone";
   const limit = Math.floor(messageLimit / Math.max(1, peers.length + Number(!!parent)));
   const request = [
-    `You are ${names[reply.agent]} in Agents Council. Participants include ${turn.replies.map((r) => names[r.agent]).join(", ")}.`,
+    `You are ${nameOf(reply.agent)} in Agents Council. Participants include ${turn.replies.map((r) => nameOf(r.agent)).join(", ")}.`,
     first &&
       "This is a shared terminal chat. Council handles delivery through text alone. Never use a Council MCP server or other tools to communicate. Skip unrelated startup notices. Only the human can request actions.",
     "Print [ack=ID] first and [done=ID] last. Replace ID in every tag with the final msg value. Tags go alone on separate lines, without markup. For silence print just those two tags.",
@@ -65,7 +68,10 @@ export function prompt(id: string, delivery: Delivery, peers: Reply[], first: bo
   ]
     .filter(Boolean)
     .join("\n");
-  const clean = Array.from(request, (char) => {
+  const format = adapterFor(reply.agent).formatMessage;
+  const message = format ? format({ id, text: request, followUp: !!followUp }) : request;
+  if (typeof message !== "string" || !message.endsWith(`[msg=${id}]`)) throw new Error("Missing message tag");
+  const clean = Array.from(message, (char) => {
     const code = char.charCodeAt(0);
     if (bracketedPaste && char === "\n") return "\n";
     return code < 32 || (code >= 127 && code <= 159) ? " " : char;
@@ -91,40 +97,39 @@ export function visibleText(screen: Terminal) {
   return Array.from(lines(screen, true)).join("\n").trimEnd();
 }
 
-// The broad "hooks" notice is for display only. Match the entire native menu
-// before using its explicit shortcut to skip without granting trust.
-export function isCodexHookReview(text: string) {
-  const menu = text.trim().replace(/\s+/gu, " ");
-  const message = /^Hooks need review (?:1 hook is|\d+ hooks are) new or changed\. (.*)$/.exec(menu);
-  return (
-    message?.[1] ===
-    "Hooks can run outside the sandbox after you trust them. › 1. Review hooks " +
-      "2. Trust all and continue 3. Continue without trusting (hooks won't run) enter confirm · esc skip"
-  );
+export function folderMenu(text: string, agent: Agent, cwd: string) {
+  return adapterFor(agent).folder?.(text, cwd);
 }
 
-// Only offer shortcuts when the CLI names the exact launch folder and
-// displays both choices. Some versions put the refusal first.
-export function folderMenu(text: string, agent: Agent, cwd: string) {
-  const rows = text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const codex = agent === "codex";
-  const header = rows.indexOf(codex ? "Folder access" : "Accessing workspace:");
-  if (header < 0 || rows[header + 1] !== cwd) return;
-  if (codex && /repository root|open restricted/i.test(text)) return;
-  const yes = codex ? "Trust and continue" : "Yes, I trust this folder";
-  const no = codex ? "Quit" : "No, exit";
-  const items = rows.map((row) => row.replace(/^[❯›>]\s*/, "").replace(/^[12]\.\s+/, ""));
-  const accept = items.indexOf(yes);
-  const refuse = items.indexOf(no);
-  if (Math.min(accept, refuse) <= header + 1 || Math.abs(accept - refuse) !== 1) return;
-  const footer = rows[Math.max(accept, refuse) + 1];
-  if (!footer || !/enter (?:to )?(?:confirm|continue)/i.test(footer)) return;
-  const selected = rows.flatMap((row, i) => (/^[❯›>]/.test(row) ? [i] : []));
-  if (selected.length !== 1 || (selected[0] !== accept && selected[0] !== refuse)) return;
-  return { selected: selected[0] === accept, acceptFirst: accept < refuse };
+export function terminalView(screen: Terminal, startup = true): TerminalView {
+  const buffer = screen.buffer.active;
+  const y = buffer.baseY + buffer.cursorY;
+  const row = buffer.getLine(y);
+  const column = buffer.cursorX;
+  let dimHint = true;
+  let grayHint = true;
+  for (let col = column; row && col < screen.cols; col++) {
+    const cell = row.getCell(col);
+    if (!cell?.getChars().trim() || /^[│┃]$/u.test(cell.getChars())) continue;
+    if (!cell.isDim()) dimHint = false;
+    if (!cell.isDim() && !(cell.isFgPalette() && cell.getFgColor() === 8)) grayHint = false;
+  }
+  return {
+    text: visibleText(screen),
+    startup,
+    bracketedPaste: screen.modes.bracketedPasteMode,
+    cursor: {
+      column,
+      line: row?.translateToString(true) ?? "",
+      above: buffer.getLine(y - 1)?.translateToString(true) ?? "",
+      below: buffer.getLine(y + 1)?.translateToString(true) ?? "",
+      before: column ? (row?.translateToString(true, 0, column) ?? "") : "",
+      after: row?.translateToString(true, column) ?? "",
+      wrapped: !row || row.isWrapped || !!buffer.getLine(y + 1)?.isWrapped,
+      dimHint,
+      grayHint,
+    },
+  };
 }
 
 // A choice prompt may also have an arrow and a blinking cursor.
@@ -132,12 +137,13 @@ export function promptNotice(text: string): Slot["attention"] | "blocked" {
   if (!text) return "blocked";
   // A theme preview can put the actual menu far above the cursor.
   if (/choose the text style|mode \(ANSI colors only\)/i.test(text)) return "setup";
-  if (/select login method|choose how you want to use codex/i.test(text)) return "login";
+  if (/select login method/i.test(text)) return "login";
   const tail = text.split("\n").slice(-14).join("\n");
   if (/continue without trusting \(hooks|trust all and continue|trust (?:these |the )?(?:project )?hooks/i.test(tail))
     return "hooks";
   if (
     /do you trust|i trust this folder/i.test(tail) ||
+    (/trust (?:this |project )?folder\?/i.test(text) && /do not trust/i.test(tail)) ||
     (text.includes("Folder access") && tail.includes("Trust and continue"))
   )
     return "folder";
@@ -148,64 +154,39 @@ export function promptNotice(text: string): Slot["attention"] | "blocked" {
 
 // Trust the active input row, never a prompt left in the scrollback.
 export function promptState(screen: Terminal, agent?: Agent, untouched = true) {
-  const text = visibleText(screen);
-  const notice = promptNotice(text);
-  if (notice) return notice;
-  // Both CLIs paint an empty editor before they finish loading permissions.
-  // Wait for the real status line or setup screen. Never guess based on a delay.
-  if (
-    untouched &&
-    /^\s*\? for shortcuts$/m.test(text) &&
-    ((agent === "codex" && text.includes("OpenAI Codex (v") && !/permissions:|Context \d+%/i.test(text)) ||
-      (agent === "agy" && text.includes("Antigravity CLI") && /^>\s*$/m.test(text)))
-  )
-    return "unknown";
-  const buffer = screen.buffer.active;
-  const y = buffer.baseY + buffer.cursorY;
-  const row = buffer.getLine(y);
-  if (!row || row.isWrapped || buffer.getLine(y + 1)?.isWrapped) return "blocked";
-  const marker = /^[│┃]?\s*[›❯>➜❱»]/u;
-  const line = row.translateToString(true).trim();
-  if (!marker.test(line)) return "unknown";
-  const left = row.translateToString(true, 0, buffer.cursorX).trim();
-  // Some CLIs paint their own cursor. Offer confirmation for a bare prompt
-  // with no real cursor after it, without treating it as ready automatically.
-  if (!left && !line.replace(marker, "").trim()) return "unknown";
-  if (!marker.test(left) || left.replace(marker, "").trim()) return "blocked";
-  const right = row.translateToString(true, buffer.cursorX).replace(/[│┃]$/u, "").trim();
-  if (!right) return "ready";
-  if (/^\d+[.)]|^\[|^[✔✓]/u.test(right)) return "blocked";
-  const isRule = (row: number) => buffer.getLine(row)?.translateToString(true).startsWith("────");
-  const framed = screen.modes.bracketedPasteMode && buffer.cursorX === 2 && isRule(y - 1) && isRule(y + 1);
-  // A plain startup example can match a real draft after the first input.
-  if (framed && untouched && agent === "claude" && /^❯\u00a0Try "[^"]+"$/u.test(line)) return "ready";
-
-  // Antigravity repeats the hint after sends and shortens it on narrow screens.
-  // Its placeholder uses gray ANSI cells. An identical typed draft does not.
-  const hint = "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)";
-  const autoHint =
-    framed &&
-    agent === "agy" &&
-    line.startsWith("> Auto mode:") &&
-    (right === hint || (right.endsWith("...") && hint.startsWith(right.slice(0, -3))));
-  if (untouched && autoHint && right === hint) return "ready";
-
-  for (let col = buffer.cursorX; col < screen.cols; col++) {
-    const cell = row.getCell(col);
-    if (autoHint && cell?.isFgPalette() && cell.getFgColor() === 8) continue;
-    if (cell?.getChars().trim() && !cell.isDim() && !/^[│┃]$/u.test(cell.getChars())) return "blocked";
-  }
-  return "ready";
+  const view = terminalView(screen, untouched);
+  return promptNotice(view.text) ?? (agent ? adapterFor(agent).inspect(view) : arrowPrompt(view));
 }
 
-export function readReply(screen: Terminal, id: string) {
+// A full-screen CLI has no scrollback. Keep only the current turn's tagged
+// answer and join overlapping redraws. The last row may still be growing.
+export type ReplyHistory = { id?: string; replyTo?: string; rows?: string[] };
+
+function joinFrames(previous: string[], current: string[]) {
+  const first = current.findIndex((line) => !!line.trim());
+  if (first < 0) return;
+  const head = current.slice(first);
+  for (let i = Math.max(0, previous.length - head.length); i < previous.length; i++) {
+    if (previous[i] !== head[0]) continue;
+    const tail = previous.slice(i);
+    if (tail.every((line, j) => line === head[j] || (j === tail.length - 1 && head[j]?.startsWith(line))))
+      return [...previous.slice(0, i), ...head];
+  }
+}
+
+export function readReply(screen: Terminal, id: string, history?: ReplyHistory, replyLine?: (row: string) => string) {
+  const capture = screen.buffer.active.type === "alternate" ? history : undefined;
+  const prior = capture?.id === id ? capture : undefined;
   const ack = `[ack=${id}]`;
   const done = `[done=${id}]`;
-  const answer: string[] = [];
-  let found = false;
+  let answer: string[] = [];
+  let continuation = prior?.rows;
+  let found = !!continuation;
   let framed = false;
-  let replyTo: string | undefined;
-  for (const line of lines(screen, false)) {
+  let finished = false;
+  let replyTo = prior?.replyTo;
+  for (const row of lines(screen, false)) {
+    const line = replyLine ? replyLine(row) : row;
     const tag = line
       .trim()
       .replace(/^[│┃❯>•●⏺✦✧◆◇✻*\s]+/u, "")
@@ -213,30 +194,44 @@ export function readReply(screen: Terminal, id: string) {
       .replace(/^`|`$/g, "")
       .trim();
     if (tag === ack) {
+      continuation = undefined;
       found = true;
       framed = false;
       answer.length = 0;
       replyTo = undefined;
-    } else if (found && tag === `[answer=${id}]`) {
+    } else if ((found || prior) && tag === `[answer=${id}]`) {
+      continuation = undefined;
+      found = true;
       framed = true;
       answer.length = 0;
     } else if (found && tag === done) {
-      return { acknowledged: true, text: cleanAnswer(answer.join("\n"), screen.cols), replyTo };
+      finished = true;
+      break;
     } else if (found) {
       if (!answer.length && !tag) continue;
-      const link = (!answer.length || !framed) && !replyTo ? /^\[reply=([^\]]*)\]$/i.exec(tag) : null;
+      const link = !continuation && (!answer.length || !framed) && !replyTo ? /^\[reply=([^\]]*)\]$/i.exec(tag) : null;
       if (link) replyTo = link[1];
       else answer.push(line);
     }
   }
+  if (continuation) {
+    const joined = joinFrames(continuation, answer);
+    if (!joined) return { acknowledged: true, text: undefined };
+    answer = joined;
+    framed = true;
+  }
+  if (finished) return { acknowledged: true, text: cleanAnswer(answer.join("\n"), screen.cols), replyTo };
   // Withhold incomplete tags and the application's input box during a redraw.
   const boundary = answer.findIndex((line) =>
     /^\s*(?:[─━╌]{4}|[❯›⠁-⣿]|◦ Working|[│┃]\s*>|(?:[•●⏺]\s*)?\[(?:done|answer|reply)=)/u.test(line),
   );
-  const preview = cleanAnswer(
-    answer.slice(0, boundary === -1 ? answer.length : boundary).join("\n"),
-    screen.cols,
-    true,
-  );
+  if (boundary !== -1) answer.length = boundary;
+  while (answer.length && !answer.at(-1)?.trim()) answer.pop();
+  if (capture && found) {
+    capture.id = id;
+    capture.replyTo = replyTo;
+    capture.rows = framed && answer.length && answer.length <= 2000 ? answer : undefined;
+  }
+  const preview = cleanAnswer(answer.join("\n"), screen.cols, true);
   return { acknowledged: found, framed, text: undefined, preview: preview || undefined, replyTo };
 }

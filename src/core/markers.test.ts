@@ -1,16 +1,8 @@
+import { isCodexHookReview, isCodexUpdate } from "../agents/codex";
 import { expect, test } from "bun:test";
 import { Terminal } from "@xterm/headless";
 import { cleanAnswer } from "./answer";
-import {
-  folderMenu,
-  isCodexHookReview,
-  greetedAgent,
-  promptNotice,
-  prompt,
-  promptState,
-  readReply,
-  type Delivery,
-} from "./markers";
+import { folderMenu, greetedAgent, promptNotice, prompt, promptState, readReply, type Delivery } from "./markers";
 
 function delivery(text: string): Delivery {
   const reply = { agent: "codex" as const, ref: "abcd1234abcd", status: "queued" as const, acknowledged: false };
@@ -80,6 +72,30 @@ test("read only complete, current tags from rendered lines, preserving raw outpu
   }
 });
 
+test("full-screen replies retain only matching, overlapping rows when tags scroll out of view", async () => {
+  const screen = new Terminal({ allowProposedApi: true, cols: 60, rows: 8 });
+  const history = {};
+  const frame = async (...lines: string[]) => {
+    await write(screen, `\x1b[2J\x1b[H${lines.join("\r\n")}`);
+    return readReply(screen, "abc", history);
+  };
+  try {
+    await write(screen, "\x1b[?1049h");
+    expect((await frame("• [ack=abc]", "Checking files")).acknowledged).toBeTrue();
+    expect(
+      (await frame("• [ack=abc]", "[reply=peer]", "[answer=abc]", "One", "", "Two", "Th", "◦ Working")).preview,
+    ).toBe("One\n\nTwo\nTh");
+    expect((await frame("Two", "Three", "Four", "────", "› Try a task")).preview).toBe("One\n\nTwo\nThree\nFour");
+    expect((await frame("Other output", "[done=abc]")).text).toBeUndefined();
+    expect(readReply(screen, "different", history).acknowledged).toBeFalse();
+    const result = await frame("Three", "Four", "", "Five", "[done=abc]", "› Try a task");
+    expect(result.text).toBe("One\n\nTwo\nThree\nFour\n\nFive");
+    expect(result.replyTo).toBe("peer");
+  } finally {
+    screen.dispose();
+  }
+});
+
 test("avoid submission on visible login, trust and approval screens", () => {
   expect(promptNotice("")).toBe("blocked");
   const preview = `Choose the text style that looks best with your terminal\n${"theme preview\n".repeat(20)}`;
@@ -121,6 +137,11 @@ test("ready requires an empty prompt at the active cursor, including dim Codex h
     };
     await show("Antigravity CLI 1.5.30\r\n─────\r\n> \r\n─────\r\n? for shortcuts\x1b[3;3H");
     expect(promptState(screen, "agy")).toBe("unknown");
+    const loading = "Antigravity CLI 1.5.30\r\n─────\r\n> \r\n─────\r\n? for shortcuts    ";
+    await show(`${loading}Gemini 4 Neon · high\x1b[3;3H`);
+    expect(promptState(screen, "agy")).toBe("unknown");
+    await show(`${loading}auto · Gemini 4 Neon · high\x1b[3;3H`);
+    expect(promptState(screen, "agy")).toBe("ready");
     expect(await show("❯ ")).toBe("ready");
     expect(await show("│ > ")).toBe("ready");
     expect(await show("❯ \r")).toBe("unknown");
@@ -361,6 +382,21 @@ test("legacy tool blocks are removed without confusing the answer's bullets for 
   expect(cleanAnswer("  ````\n  Here is some code\n  ```\n  if (true) {\n    run();\n  }\n  ```\n  ````", 80)).toBe(
     "Here is some code\n```\nif (true) {\n  run();\n}\n```",
   );
+});
+
+test("only the original Codex update menu may be skipped once at startup", () => {
+  const menu = [
+    "Update available · 0.177.3 → 0.177.4",
+    "Release notes: https://github.com/openai/codex/releases/latest",
+    "› 1. Update now (runs `bun install -g @openai/codex`)",
+    "2. Skip",
+    "3. Skip until next version",
+    "enter continue · esc skip",
+  ].join("\n  ");
+  expect(isCodexUpdate(menu)).toBeTrue();
+  expect(isCodexUpdate(menu.replace("esc skip", "esc quit"))).toBeFalse();
+  expect(isCodexUpdate(menu.replace("› 1.", "1.").replace("2. Skip", "› 2. Skip"))).toBeFalse();
+  expect(isCodexUpdate(`${menu}\nAllow this command?`)).toBeFalse();
 });
 
 test("only the unmodified Codex review with a skip shortcut qualifies", () => {

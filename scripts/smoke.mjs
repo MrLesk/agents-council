@@ -1,23 +1,38 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const bin = resolve(process.argv[2] ?? (process.platform === "win32" ? "dist/council.exe" : "dist/council"));
 const port = String(20000 + Math.floor(Math.random() * 25000));
-const cwd = tmpdir();
+const cwd = mkdtempSync(resolve(tmpdir(), "council-smoke-"));
+process.env.HOME = cwd;
+process.env.USERPROFILE = cwd;
+process.on("exit", () => rmSync(cwd, { recursive: true, force: true }));
+
 const url = `http://127.0.0.1:${port}/`;
 
+const example = fileURLToPath(new URL("../examples/agent/index.ts", import.meta.url));
+const agent = (...args) => execFileSync(bin, ["agent", ...args], { cwd, encoding: "utf8" });
+assert.match(agent("list"), /^pi\tPi\tpi$/m);
+agent("add", example);
+assert.match(agent("list"), /^example\tExample\texample$/m);
+agent("remove", "example");
+assert.doesNotMatch(agent("list"), /^example\t/m);
 const help = execFileSync(bin, ["--help"], { cwd, encoding: "utf8" });
 assert.equal(execFileSync(bin, ["-h"], { cwd, encoding: "utf8" }), help);
 for (const term of [
   "--no-open",
+  "council agent add",
   "council ask --to",
   "council talk --to",
   "/to ",
   "/exit",
+  "/model",
   "--independent",
   "--timeout",
   "--save",
@@ -47,7 +62,7 @@ try {
     assert.ok(res.ok && (await res.text()).length > 0, path);
   }
   assert.equal((await fetch(new URL("ws", url))).status, 403);
-  console.log("CLI, embedded UI and origin checks passed.");
+  console.log("CLI, local adapter, embedded UI and origin checks passed.");
 } finally {
   child.kill("SIGTERM");
   const force = setTimeout(() => child.kill("SIGKILL"), 4000);

@@ -11,9 +11,18 @@ import {
 } from "../library";
 import { useState } from "react";
 import type { Send } from "../hooks/useCouncil";
-import { ModelPicker } from "./ModelPicker";
+import { ModelPicker, hasSettings } from "./ModelPicker";
 import { ArrowUp, SlidersHorizontal, Plus, SquareTerminal, KeyRound } from "lucide-react";
-import { effortNames, models, posts, names, type Agent, type Room, type Slot } from "../../../../core/protocol";
+import {
+  effortNames,
+  profile,
+  posts,
+  nameOf,
+  agentNames,
+  type Agent,
+  type Room,
+  type Slot,
+} from "../../../../core/protocol";
 
 export function waiting(room: Room, agent: Agent) {
   for (const turn of room.turns) {
@@ -29,11 +38,14 @@ const notices = {
   setup: "Finish setup",
   approval: "Review request",
   choice: "Choose an option",
+  switching: "Selecting model…",
+  model: "Check model",
   busy: "Working…",
 };
 
 export function needsReview(room: Room, slot: Slot) {
-  if (!slot.run || slot.ready || slot.starting || slot.attention === "busy") return false;
+  if (!slot.run || slot.ready || slot.starting || slot.attention === "busy" || slot.attention === "switching")
+    return false;
   const pending = waiting(room, slot.agent);
   return !!slot.attention || !pending || !!pending.reply.needsEnter;
 }
@@ -50,16 +62,14 @@ function activity(room: Room, slot: Slot) {
   return reply.text?.trim() ? "replying" : "thinking";
 }
 
-const participants = new Intl.ListFormat("en", { type: "conjunction" });
-
 export function ReplyActivity({ room }: { room: Room }) {
   const active = room.slots.flatMap((slot) => {
     const state = activity(room, slot);
     return state === "thinking" || state === "replying" ? [{ agent: slot.agent, state }] : [];
   });
   function describe(phase: "thinking" | "replying") {
-    const group = active.filter(({ state }) => state === phase).map(({ agent }) => names[agent]);
-    return group.length ? `${participants.format(group)} ${group.length === 1 ? "is" : "are"} ${phase}` : "";
+    const group = active.filter(({ state }) => state === phase).map(({ agent }) => agent);
+    return group.length ? `${agentNames(group)} ${group.length === 1 ? "is" : "are"} ${phase}` : "";
   }
   const label = [describe("thinking"), describe("replying")].filter(Boolean).join(" · ");
 
@@ -121,29 +131,36 @@ export function Choices({
   const [editing, setEditing] = useState<Agent>();
   const slot = slots.find((s) => s.agent === editing);
   if (slot) return <ModelPicker room={room} send={send} slot={slot} close={() => setEditing(undefined)} />;
+  const installed = slots.filter(({ agent }) => !profile(agent).unavailable);
   const Icon = sending ? ArrowUp : Plus;
+  const group = installed.length === slots.length ? "all" : "installed agents";
   return (
     <>
       <MenuLabel>{sending ? "Send to" : "Add to chat"}</MenuLabel>
       {slots.map(({ agent, preferences }) => {
-        const label = `Model and reasoning for ${names[agent]}`;
+        const { unavailable, models } = profile(agent);
+        const label = `Model and reasoning for ${nameOf(agent)}`;
         const details =
           preferences &&
-          [models[agent][preferences.model], effortNames[preferences.effort]].filter(Boolean).join(" · ");
+          [models?.[preferences.model], effortNames[preferences.effort] ?? preferences.effort]
+            .filter(Boolean)
+            .join(" · ");
         return (
           <div key={agent} className="agent-choice">
-            <MenuItem onClick={() => select([agent])}>
-              <AgentLabel agent={agent} detail={details} />
+            <MenuItem disabled={unavailable} onClick={() => select([agent])}>
+              <AgentLabel agent={agent} detail={unavailable ? "Command not found" : details} />
               <Icon />
             </MenuItem>
-            <IconButton icon={SlidersHorizontal} label={label} onClick={() => setEditing(agent)} />
+            {!unavailable && hasSettings(agent) && (
+              <IconButton icon={SlidersHorizontal} label={label} onClick={() => setEditing(agent)} />
+            )}
           </div>
         );
       })}
-      {slots.length > 1 && (
-        <MenuItem onClick={() => select(slots.map((s) => s.agent))} tone="accent">
+      {installed.length > 1 && (
+        <MenuItem onClick={() => select(installed.map((s) => s.agent))} tone="accent">
           <Icon />
-          {sending ? "Send to all three" : slots.length === 2 ? "Summon both" : "Summon all three"}
+          {sending ? `Send to ${group}` : `Summon ${group}`}
         </MenuItem>
       )}
     </>
@@ -196,7 +213,7 @@ export function Members({ room, open, summon, setup, send }: MemberActions) {
         <Button
           variant="bare"
           className="setup-link"
-          title={`${names[first.agent]} · ${memberState(room, first)}`}
+          title={`${nameOf(first.agent)} · ${memberState(room, first)}`}
           onClick={() => setup(first)}
         >
           <KeyRound />
@@ -211,7 +228,7 @@ export function Members({ room, open, summon, setup, send }: MemberActions) {
           <Popover
             key={agent}
             className="profile-trigger"
-            label={label ? `${names[agent]} · ${label}` : names[agent]}
+            label={label ? `${nameOf(agent)} · ${label}` : nameOf(agent)}
             trigger={
               <Avatar
                 agent={agent}

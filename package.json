@@ -4,9 +4,15 @@
   "type": "module",
   "files": [
     "scripts/*.cjs",
+    "src/agents/adapter.ts",
     "README.md",
     "LICENSE"
   ],
+  "exports": {
+    "./adapter": {
+      "types": "./src/agents/adapter.ts"
+    }
+  },
   "bin": {
     "council": "scripts/cli.cjs"
   },

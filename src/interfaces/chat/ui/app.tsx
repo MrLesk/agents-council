@@ -1,7 +1,7 @@
 import { Alert, Button, CouncilMark, IconButton } from "./library";
 import { ArrowLeft, Menu } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { names, type Agent, type Slot } from "../../../core/protocol";
+import { nameOf, type Agent, type Slot } from "../../../core/protocol";
 import { useCouncil } from "./hooks/useCouncil";
 import { Conversation } from "./components/Conversation";
 import { appendQuote, type Draft } from "./components/Composer";
@@ -150,7 +150,7 @@ export function App() {
         {failure && !error && (
           <Alert>
             <span>
-              {names[failure.agent]} · {failure.error}
+              {nameOf(failure.agent)} · {failure.error}
             </span>
             <Button variant="quiet" onClick={() => summon([failure.agent])}>
               Try again

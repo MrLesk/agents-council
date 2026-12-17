@@ -11,6 +11,12 @@ Use the [development guide](../DEVELOPMENT.md) to start the workspace with offli
 5. Select text in a terminal and choose **Quote in Council**. Check the draft and the intended recipients before sending. Switch chats and come back. Check the draft, previous messages and the terminal process ID.
 6. Type in the terminal and check that shared input waits for a clear prompt. Check keyboard navigation, scroll, resize and copy. Select text at phone width and check that the quote and **End session** buttons stay visible. Choose **End session** and verify that the confirmation names the agent. Cancel once, then confirm. Only that agent should leave the chat. Summon it again and verify the conversation is intact.
 
+## Terminal adapters
+
+1. Install the [example](../examples/agent/index.ts) in an isolated test home. Give `example` its own offline command wrapper. Start Council. Check the names and icons of all five entries in **Summon**. Only agents with presets should show sliders.
+2. Choose **Summon all** and send a message. Check five replies and the peer receipts. Open **To** → **Choose several**, pick three agents and apply. Send again. Verify only the chosen three answer.
+3. Restart after removing the example. Confirm the saved replies are readable and only the remaining members can start. Repeat with one command missing from PATH. The picker should identify it and offer the installed group.
+
 ## Check the wording
 
 1. Open a new chat, a saved chat after a restart and an active chat. The space below the message box stays empty when idle. Saved profiles show names without startup instructions. Check **How it works** for shortcuts and help with earlier messages.
@@ -29,17 +35,17 @@ Open **How it works** from the sidebar with a draft in the message box. At deskt
 
 ## Check live replies
 
-1. Send to all three agents. Pause their output at different points. Above the message box, check that the profiles and names show who is **thinking** and who is **replying** as answer text arrives. Finish or stop each agent and check that its name disappears. Switch chats and back while typing a draft.
+1. Send to all agents. Pause their output at different points. Above the message box, check that the profiles and names show who is **thinking** and who is **replying** as answer text arrives. Finish or stop each agent and check that its name disappears. Switch chats and back while typing a draft.
 2. Send to one agent. Check that observers, silent peer reviews, queued copies and agents waiting for input stay out of the list. At phone width, check the text fits and the message box is usable. With reduced motion enabled, the dots should stay still.
 3. Pause an answer after an opening Markdown code fence or blank lines. Check that earlier text remains visible without an empty code panel or **Copy** button. Add indented code and check that exactly one panel appears, even before the closing fence. Copy it and compare the indentation with the terminal.
 4. Compare a long answer, a short reply and a long follow-up. At desktop and phone widths, check that only tall answers offer **Collapse** at both ends. Collapse from the top and check the heading stays visible. Collapse from the bottom and check the next reply stays in place. Each folded answer should keep its own preview and **Expand** button.
 5. Switch chats and back. Expand a folded answer with the keyboard and check that focus stays on its button. Expand the last reply and check that its opening is visible. A folded answer keeps **Reply**. Expand it to select a passage. Exports include its full text in either state.
-6. With the offline `order` fixture, send a question to all three agents. Claude should start streaming first. Codex should finish first, then Antigravity, then Claude. Send another message while Claude is still working. Verify that late answers appear below the new message and receipts remain on the right question. Check the same order after reload, server restart and export.
+6. With the offline `order` fixture, send a question to Claude, Codex and Antigravity. Claude should start streaming first. Codex should finish first, then Antigravity, then Claude. Send another message while Claude is still working. Verify that late answers appear below the new message and receipts remain on the right question. Check the same order after reload, server restart and export.
 
 ## Check attachments
 
 1. Drop two files on the empty chat and one on the message box. Remove one, add it again using the paperclip, and check that the draft and files stay unsent. Repeat with a message in an existing chat. Switch chats and back, then reply or quote and check the files remain.
-2. With the offline `files` fixture, send files to all three agents. Compare the sizes in their answers with the originals. Try an empty file, duplicate names, binary content and a message without text. Try **To** and check every terminal sees the paths while only the selected agent answers.
+2. With the offline `files` fixture, send files to all agents. Compare the sizes in their answers with the originals. Try an empty file, duplicate names, binary content and a message without text. Try **To** and check every terminal sees the paths while only the selected agent answers.
 3. Try a folder, more than 10 files or a total above 25 MB. Delete a selected temporary file before sending. Verify an error appears and the draft stays editable. Switch chats immediately after sending a large file and check it reaches the original chat once.
 4. Repeat on a narrow phone screen. Check names and sizes after a refresh, a restart and moving the chat. Export a copy, then delete the test chat and check the attached copies are removed and your original files remain.
 
@@ -55,9 +61,9 @@ Choose **New chat** on desktop and phone. Look for one project button in the mai
 
 ## Check session settings and formatting
 
-1. Open **Summon** with a draft in the composer. Change one model and its reasoning level using the sliders. Save the settings and verify the draft stays unsent. Repeat with the first-message picker. Check that selecting an agent directly still works with **Default**. Check that the warning about losing earlier messages appears only when changing settings for a running agent.
+1. Open **Summon** with a draft in the composer. Change one model and its reasoning level using the sliders. Save the settings and verify the draft stays unsent. Repeat with the first-message picker. With both choices set to **Default**, verify the terminal opens without a command or message. With saved choices, verify the agent finishes `/model` before it receives the first question.
 2. Choose a Gemini model with extra high effort and switch to Carbon. Check that the effort resets. Choose Orchestrator and verify the reasoning control is disabled.
-3. Switch one ready agent from its profile. Check that only this terminal restarts and that your draft remains. A terminal with a draft or waiting turn must stay running. Change settings before sending, then start a new chat in another project. Check that each agent has its last saved model and reasoning level and none have joined yet. Reopen an older chat, verify its own choices, then check a new chat still has the latest settings. Repeat after a restart and after choosing **Default**.
+3. Switch one ready agent from its profile. Verify the process ID stays the same and your chat draft remains. Verify that a draft in the agent’s own terminal or a pending turn blocks the switch. Try the `model-blocked` fixture and verify the question waits for manual confirmation. Change settings before sending, then start a new chat in another project. Check that each agent has its last saved model and reasoning level and none have joined yet. Reopen an older chat, verify its own choices, then check a new chat still has the latest settings. Repeat after a restart and after choosing **Default**.
 4. Use the offline fixture with `trace` to check that tool output stays inside the Codex terminal. Compare wrapped prose, nested lists, tables and code with the original terminal. At phone width, long code should scroll inside the block. Copy it and check indentation.
 5. Try a two-column Markdown table with a terminal line break inside a cell and another after `https://` in a link. Check that each finding stays on one row, column labels remain readable at phone width and the link has its full address. Check the same table after reopening the chat and in the text, Markdown and print exports. The same lines inside a code block must stay literal.
 
@@ -67,7 +73,7 @@ Choose **New chat** on desktop and phone. Look for one project button in the mai
 2. Use **Reply** on a message. Check the target, original excerpt and draft. Cancel the reply and check that the previous selection and draft return. Reply again and send. Open each terminal to confirm the same audience and address. The other test agent should make one linked comment. The conversation should then stop. Select a preview to return to the original.
 3. Switch this chat to **Answer independently**. Verify that a different chat keeps its setting. Check that the next message includes pending peer answers without starting an extra round. Send `stay silent` and expect just the receipts. Verify the setting and links after a server restart.
 4. Open an agent terminal at phone width, return to chat and send a message. The prompt should submit even if its beginning scrolls away.
-5. In **Discuss together**, send “Hey Codex” to all three agents. Check that the only answer has Claude Code and Antigravity profiles beneath it with blue checks, even though neither posted an answer. Tap a profile to check the explanation. Only the original user message should have all three profiles.
+5. In **Discuss together**, send “Hey Codex” to Claude, Codex and Antigravity. Check that the only answer has Claude Code and Antigravity profiles beneath it with blue checks, even though neither posted an answer. Tap a profile to check the explanation. Only the original user message should have all three profiles.
 6. In **Answer independently**, send a new question and check its answers have no receipts yet. With the offline agents, send `ignore this` to leave the next prompt unacknowledged. Check that the earlier answers show one gray check per recipient. Choose **Stop waiting** for those deliveries and send `stay silent`. Verify the checks turn blue without another answer. Refresh the chat and restart the test server to verify the receipts remain.
 
 ## Check exports
@@ -82,7 +88,7 @@ Start the Codex fixture with `hooks`. Verify the agent becomes ready and receive
 
 Run the offline test programs with `trust` for Codex and Antigravity and `suggestion` for Claude Code. The `trust` fixture intentionally shows an incomplete menu. Only answer the example prompts in these offline programs.
 
-1. Choose **Summon all three**. Check Claude is ready at its sample input. Open the Codex and Antigravity profile menus and check the labels for project hooks and folder access.
+1. Summon Claude, Codex and Antigravity. Check Claude is ready at its sample input. Open the Codex and Antigravity profile menus and check the labels for project hooks and folder access.
 2. Press Enter once in the message box. Claude should reply. Two clocks should remain, with no new text or keystrokes in the other terminals. Open one clock and cancel that delivery.
 3. Use the key button to answer each test prompt. The panel should close and return focus to the message box. Only the remaining queued copy should be delivered, once. Repeat with several messages and check order.
 4. Send `ignore this` and use **Stop waiting**. Send `pause here`, then another message. Stop the process and start a fresh one. Confirm the interrupted message has no completed reply and the pending copy never reaches the new process.

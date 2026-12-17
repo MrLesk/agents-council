@@ -1,7 +1,8 @@
+import { agentIds } from "../../../../agents/registry";
 import { ChevronDown, RotateCcw, SquarePen, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { agents, names, type Agent, type Room } from "../../../../core/protocol";
+import { nameOf, type Agent, type Room } from "../../../../core/protocol";
 import { SharingOptions } from "../components/ChatOptions";
 import { appendQuote, type Draft } from "../components/Composer";
 import { Conversation } from "../components/Conversation";
@@ -28,7 +29,7 @@ const sample: Room = {
   name: "Planning a release",
   project: null,
   sharing: "immediate",
-  slots: agents.map((agent) => ({ agent, member: true, ready: false })),
+  slots: agentIds().map((agent) => ({ agent, member: true, ready: false })),
   turns: [
     {
       id: "question",
@@ -237,9 +238,9 @@ function Catalog() {
           <section>
             <h2>Delivery and activity</h2>
             <SelectField label="Agent" value={reader} onChange={(event) => setReader(event.target.value as Agent)}>
-              {agents.map((agent) => (
+              {agentIds().map((agent) => (
                 <option key={agent} value={agent}>
-                  {names[agent]}
+                  {nameOf(agent)}
                 </option>
               ))}
             </SelectField>
@@ -253,7 +254,7 @@ function Catalog() {
                 ] as const
               ).map(([state, label]) => (
                 <div key={state}>
-                  <Receipt agent={reader} state={state} align="center" label={`${names[reader]} · ${label}`}>
+                  <Receipt agent={reader} state={state} align="center" label={`${nameOf(reader)} · ${label}`}>
                     {() => <AgentInfo agent={reader} status={label} />}
                   </Receipt>
                   {label}

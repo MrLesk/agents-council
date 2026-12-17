@@ -103,7 +103,8 @@ jobs:
       - name: Pin the launcher to its exact platform binaries
         run: |
           TAG="${GITHUB_REF_NAME#v}"
-          mkdir -p dist/scripts
+          mkdir -p dist/scripts dist/src/agents
+          cp src/agents/adapter.ts dist/src/agents/
           cp scripts/*.cjs dist/scripts/
           chmod +x dist/scripts/cli.cjs
           cp LICENSE README.md dist/
@@ -131,6 +132,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           for attempt in 1 2 3 4 5; do
             if npm install "agents-council@$VERSION" && test "$(./node_modules/.bin/council --version)" = "$VERSION"; then
+              test -f node_modules/agents-council/src/agents/adapter.ts || exit 1
               ./node_modules/.bin/council --help
               exit 0
             fi

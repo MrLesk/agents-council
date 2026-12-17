@@ -1,14 +1,7 @@
+import { agentIds } from "../../agents/registry";
 import { afterEach, expect, test } from "bun:test";
 import { isAbsolute, join } from "node:path";
-import {
-  agents,
-  attachmentBytes,
-  timeline,
-  type Agent,
-  type Command,
-  type Event,
-  type Workspace,
-} from "../../core/protocol";
+import { attachmentBytes, timeline, type Agent, type Command, type Event, type Workspace } from "../../core/protocol";
 import { serveCouncil as serve } from "./server";
 import { History } from "../../core/history";
 import {
@@ -23,6 +16,9 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 
+// Tests for the original CLIs' native menus and specific timing scenarios.
+const originalAgents = ["claude", "codex", "agy"];
+const agents = agentIds();
 const stores: string[] = [];
 function temporaryDirectory() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "council-test-")));
@@ -124,7 +120,7 @@ async function connect(url: URL, selected = "") {
   };
 }
 
-test("all three terminals can read distinct local copies, even with no folder, no caption or duplicate names", async () => {
+test("all terminals can read distinct local copies, even with no folder, no caption or duplicate names", async () => {
   const root = temporaryDirectory();
   const store = new History(process.cwd(), root);
   const app = serveCouncil(0, process.cwd(), (agent) => [process.execPath, fixture, agent, "files"], store);
@@ -152,7 +148,7 @@ test("all three terminals can read distinct local copies, even with no folder, n
   };
   c.send(message, bytes);
   const turn = () => c.room().turns[0];
-  await c.wait(() => turn()?.replies.filter((r) => r.status === "complete").length === 3);
+  await c.wait(() => turn()?.replies.filter((r) => r.status === "complete").length === agents.length);
   expect(c.room().name).toBe(name);
   const files = turn()?.files;
   if (!files) throw new Error("Missing file metadata");
@@ -182,14 +178,13 @@ test("all three terminals can read distinct local copies, even with no folder, n
     },
     bytes,
   );
-  await c.wait(() => c.room().turns[1]?.replies.filter((r) => r.status === "complete").length === 3);
+  await c.wait(() => c.room().turns[1]?.replies.filter((r) => r.status === "complete").length === agents.length);
   expect(c.room().turns[1]?.to).toEqual(["codex"]);
   expect(c.room().turns[1]?.replyTo).toBe(original);
-  expect(c.room().turns[1]?.replies.map((r) => r.text)).toEqual([
-    "",
-    `Read file sizes in bytes: ${first.length}, 4, 0`,
-    "",
-  ]);
+  expect(c.room().turns[1]?.replies.map((r) => r.text)).toEqual(
+    agents.map((id) => (id === "codex" ? `Read file sizes in bytes: ${first.length}, 4, 0` : "")),
+  );
+  await c.watch(c.slot("agy")?.run ?? "");
   expect(c.output()).toContain("You are observing");
   expect(c.output()).toContain("Attachments: ");
   await app.stop();
@@ -274,11 +269,11 @@ test("folder trust stays manual and each CLI receives only the user's decision f
       type: "send",
       turn: crypto.randomUUID(),
       room,
-      recipients: agents.map((agent) => ({ agent })),
+      recipients: originalAgents.map((agent) => ({ agent })),
       text: "Wait for my decision",
     });
   post();
-  await c.wait(() => c.room().slots.every((s) => !!s.trustPath));
+  await c.wait(() => originalAgents.every((agent) => !!c.slot(agent)?.trustPath));
   const path = c.workspace()?.cwd;
   if (!path) throw Error("Missing working folder");
   const refuse = { type: "trust" as const, room, path, accept: false };
@@ -287,7 +282,7 @@ test("folder trust stays manual and each CLI receives only the user's decision f
   await c.rejects({ ...refuse, run: old, path: process.cwd() });
   await c.rejects({ ...refuse, run: crypto.randomUUID() });
   expect(c.room().turns[0]?.replies.every((r) => r.status === "queued")).toBeTrue();
-  for (const agent of agents) {
+  for (const agent of originalAgents) {
     const run = c.slot(agent)?.run;
     if (!run) throw Error("Missing run");
     expect(c.slot(agent)?.trustPath).toBe(path);
@@ -300,9 +295,9 @@ test("folder trust stays manual and each CLI receives only the user's decision f
     expect(c.room().turns[0]?.replies.find((r) => r.agent === agent)?.status).toBe("cancelled");
   }
   post();
-  await c.wait(() => c.room().slots.every((s) => !!s.trustPath));
+  await c.wait(() => originalAgents.every((agent) => !!c.slot(agent)?.trustPath));
   await c.rejects({ ...refuse, run: old, accept: true });
-  for (const agent of agents) {
+  for (const agent of originalAgents) {
     const run = c.slot(agent)?.run;
     if (!run) throw Error("Missing run");
     c.send({ ...refuse, run, accept: true });
@@ -477,7 +472,7 @@ test("switching projects leaves existing rooms and processes in place and rememb
   expect(statSync(join(root, "projects.json")).mode & 0o077).toBe(0);
 });
 
-test("moving an idle group changes all three working directories, preserving the chat, settings and link", async () => {
+test("moving an idle group changes all working directories, preserving the chat, settings and link", async () => {
   const root = temporaryDirectory();
   const folder = temporaryDirectory();
   const store = new History(process.cwd(), root);
@@ -521,7 +516,7 @@ test("moving an idle group changes all three working directories, preserving the
     await c.watch(run);
     expect(c.output()).toContain(folder);
     expect(c.output()).not.toContain("Save this chat");
-    if (agent === "codex") expect(c.output()).toContain(preferences.model);
+    if (agent === "codex") expect(c.output()).toContain("Applied GPT-6.3-Astra medium");
   }
   const old = recipients[0];
   if (!old) throw Error("No run");
@@ -586,9 +581,10 @@ test("No folder uses a private directory per chat across agents, model switches 
   writeFileSync(join(folder, "keep.md"), "user file");
   const old = c.slot("codex")?.run;
   c.send({ type: "configure", room, agent: "codex", run: old, preferences: { model: "gpt-6.2-sol", effort: "high" } });
-  await c.wait(() => !!c.slot("codex")?.ready && c.slot("codex")?.run !== old);
+  await c.wait(() => !!c.slot("codex")?.ready && c.slot("codex")?.preferences?.model === "gpt-6.2-sol");
   const run = c.slot("codex")?.run;
-  if (!run) throw Error("Missing replacement");
+  if (!run) throw Error("Missing session");
+  expect(old).toBe(run);
   await c.watch(run);
   expect(c.output()).toContain(folder);
   c.send({ type: "sharing", room, sharing: "next" });
@@ -774,10 +770,13 @@ test("each agent receives one copy after its own setup, even when the sender swi
   await c.start("claude");
   for (const agent of ["codex", "agy"] as const) c.send({ type: "start", room, agent });
   await c.wait(() => c.slot("codex")?.attention === "hooks" && c.slot("agy")?.attention === "folder");
-  const recipients = c.room().slots.map(({ agent, run }) => {
-    if (!run) throw new Error("Missing session");
-    return { agent, run };
-  });
+  const recipients = c
+    .room()
+    .slots.filter((s) => s.member)
+    .map(({ agent, run }) => {
+      if (!run) throw new Error("Missing session");
+      return { agent, run };
+    });
   const group = { type: "send" as const, turn: crypto.randomUUID(), room, text: "For everyone", recipients };
   c.send(group);
   const statuses = () => c.room().turns[0]?.replies.map((r) => r.status);
@@ -807,7 +806,7 @@ test("the first agent to stream can finish last without moving receipts, even af
   const c = await connect(server.url);
   const room = c.room().id;
   const recipients = [];
-  for (const agent of agents) recipients.push(await c.start(agent));
+  for (const agent of originalAgents) recipients.push(await c.start(agent));
   c.send({ type: "sharing", room, sharing: "next" });
   c.send({ type: "send", turn: crypto.randomUUID(), room, text: "Compare answers", recipients });
   const replies = () => c.room().turns[0]?.replies ?? [];
@@ -819,7 +818,7 @@ test("the first agent to stream can finish last without moving receipts, even af
   expect(order()).toEqual(["you", "codex", "agy", "claude"]);
   await c.wait(() => replies()[0]?.status === "complete");
   expect(order()).toEqual(["you", "codex", "agy", "claude"]);
-  expect(replies().map((r) => r.agent)).toEqual([...agents]);
+  expect(replies().map((r) => r.agent)).toEqual([...originalAgents]);
   expect(replies().every((r) => r.acknowledged && r.finishedAt)).toBeTrue();
   await server.stop();
   servers.splice(servers.indexOf(server), 1);
@@ -828,7 +827,7 @@ test("the first agent to stream can finish last without moving receipts, even af
   expect(timeline(saved.turns).map(({ post }) => post?.agent ?? "you")).toEqual(order());
 }, 10000);
 
-test("one message to three terminals, independent receipts, and a targeted follow-up", async () => {
+test("one message to all terminals, independent receipts, and a targeted follow-up", async () => {
   const client = await connect(launch().url);
   const room = client.room().id;
   const recipients = [];
@@ -837,7 +836,7 @@ test("one message to three terminals, independent receipts, and a targeted follo
   const send = { type: "send" as const, turn, room, text: "review this", recipients };
   client.send(send);
   const replies = () => client.room().turns[0]?.replies ?? [];
-  await client.wait(() => replies().length === 3);
+  await client.wait(() => replies().length === agents.length);
   expect(replies().some((r) => r.acknowledged)).toBeFalse();
   const second = crypto.randomUUID();
   client.send({ ...send, turn: second, text: "next in order" });
@@ -850,12 +849,15 @@ test("one message to three terminals, independent receipts, and a targeted follo
   expect(client.output()).toContain("[done=");
   await client.rejects(send);
   await client.wait(() => !!client.room().turns[1]?.replies.every((r) => r.status === "complete"));
+  await client.watch(client.slot("codex")?.run ?? "");
   expect(client.output().indexOf("next in order")).toBeGreaterThan(client.output().indexOf("review this"));
   client.send({ ...send, turn: crypto.randomUUID(), recipients: recipients.slice(0, 1) });
   await client.wait(() => client.room().turns[2]?.replies[0]?.status === "complete");
   await client.wait(() => !!client.room().turns[2]?.replies.every((r) => r.status === "complete"));
   expect(client.room().turns[2]?.to).toEqual(["claude"]);
-  expect(client.room().turns[2]?.replies.map((r) => r.text)).toEqual(["Reply from claude ✓", "", ""]);
+  expect(client.room().turns[2]?.replies.map((r) => r.text)).toEqual(
+    agents.map((id) => (id === "claude" ? "Reply from claude ✓" : "")),
+  );
 });
 
 test("direct input, resize, reconnect and restart retain the right target", async () => {
@@ -959,6 +961,13 @@ test("an unavailable CLI keeps a first group message from starting a partial cha
   servers.push(server);
   const c = await connect(server.url);
   const room = c.room().id;
+  expect(
+    c
+      .workspace()
+      ?.catalog?.filter((entry) => entry.unavailable)
+      .map((entry) => entry.id),
+  ).toEqual(["agy"]);
+  expect(c.workspace()?.catalog?.find((entry) => entry.id === "pi")?.icon).toBe("π");
   const message = { type: "send" as const, room, turn: crypto.randomUUID(), text: "first message" };
   await c.rejects({ ...message, recipients: agents.map((agent) => ({ agent })) });
   expect(c.room().turns).toHaveLength(0);
@@ -1172,7 +1181,7 @@ test("everyone sees the address, only speakers answer and each peer reaction has
   expect(c.output()).toContain("Final peer round");
   expect(c.output()).toContain(`[reply=${original.ref}]`);
   expect(c.output()).toContain("Reply from claude ✓");
-  expect(c.room().slots.every((s) => s.ready)).toBeTrue();
+  expect(originalAgents.every((a) => c.slot(a)?.ready)).toBeTrue();
 
   const peer = first()?.followUps?.find((r) => r.agent === "codex");
   if (!peer) throw Error("Missing peer reply");
@@ -1310,7 +1319,7 @@ test("a stalled CLI cannot block peer sharing or trigger a new round upon releas
   const room = c.room().id;
   const turn = crypto.randomUUID();
   const recipients = [];
-  for (const agent of agents) recipients.push(await c.start(agent));
+  for (const agent of originalAgents) recipients.push(await c.start(agent));
   const stuck = c.slot("agy")?.run;
   if (!stuck) throw Error("Missing process");
   c.send({ type: "send", room, turn, text: "Compare approaches", recipients });
@@ -1392,17 +1401,17 @@ test("new chats inherit each agent's settings across restarts without changing e
   const c = await connect(server.url);
   const room = c.room().id;
   const choices = [
-    ["claude", "sonnet", "high", ["--model", "sonnet", "--effort", "high"]],
-    ["codex", "gpt-6.3-astra", "medium", ["--model", "gpt-6.3-astra", "-c", 'model_reasoning_effort="medium"']],
-    ["agy", "gemini-4-neon", "xhigh", ["--model", "gemini-4-neon", "--effort", "xhigh"]],
+    ["claude", "sonnet", "high", "Applied Sonnet 5.5 high"],
+    ["codex", "gpt-6.3-astra", "medium", "Applied GPT-6.3-Astra medium"],
+    ["agy", "gemini-4-neon", "xhigh", "Applied Gemini 4 Neon xhigh"],
   ] as const;
   const recipients = [];
-  for (const [agent, model, effort, args] of choices) {
+  for (const [agent, model, effort, confirmation] of choices) {
     c.send({ type: "configure", room, agent, preferences: { model, effort } });
     await c.wait(() => c.slot(agent)?.preferences?.model === model);
     expect(c.slot(agent)?.run).toBeUndefined();
     recipients.push(await c.start(agent));
-    expect(c.output()).toContain(JSON.stringify(args));
+    expect(c.output()).toContain(confirmation);
   }
   c.send({ type: "sharing", room, sharing: "next" });
   c.send({ type: "send", room, turn: crypto.randomUUID(), recipients, text: "Hi" });
@@ -1423,15 +1432,15 @@ test("new chats inherit each agent's settings across restarts without changing e
     type: "send",
     turn: crypto.randomUUID(),
     room,
-    recipients: agents.map((agent) => ({ agent })),
+    recipients: choices.map(([agent]) => ({ agent })),
     text: "Follow up",
   });
   await restored.wait(() => restored.room().turns[1]?.replies.filter((r) => r.status === "complete").length === 3);
-  for (const [agent, , , args] of choices) {
+  for (const [agent, , , confirmation] of choices) {
     const run = restored.slot(agent)?.run;
     if (!run) throw Error("Missing session");
     await restored.watch(run);
-    expect(restored.output()).toContain(JSON.stringify(args));
+    expect(restored.output()).toContain(confirmation);
   }
   restored.send({ type: "create" });
   await restored.wait(() => restored.room().id !== room);
@@ -1520,6 +1529,49 @@ test("a failed settings save leaves the running agent and defaults unchanged", a
   expect((await connect(app.url)).slot("codex")?.preferences).toBeUndefined();
 });
 
+test("folder access, model selection and the first question happen in order in the same terminal", async () => {
+  const app = serveCouncil(0, process.cwd(), (agent) => [process.execPath, fixture, agent, "folder"]);
+  servers.push(app);
+  const c = await connect(app.url);
+  const room = c.room().id;
+  const agent = "codex";
+  c.send({ type: "configure", room, agent, preferences: { model: "gpt-6.2-sol", effort: "ultra" } });
+  c.send({ type: "send", room, turn: crypto.randomUUID(), text: "First question", recipients: [{ agent }] });
+  await c.wait(() => !!c.slot(agent)?.trustPath);
+  const run = c.slot(agent)?.run;
+  if (!run) throw Error("Missing session");
+  await c.watch(run);
+  expect(c.output()).not.toContain("/model");
+  expect(c.output()).not.toContain("[msg=");
+  c.send({ type: "trust", room, run, path: process.cwd(), accept: true });
+  await c.wait(() => c.room().turns[0]?.replies[0]?.status === "complete");
+  expect(c.output()).toMatch(/Folder accepted[\s\S]*\/model[\s\S]*Applied GPT-6.2-Sol ultra[\s\S]*First question/);
+  expect(c.output().match(/\[msg=\w+\]/g)).toHaveLength(1);
+  expect(c.slot(agent)?.run).toBe(run);
+});
+
+test("an unexpected approval during /model holds the question until the user finishes and confirms", async () => {
+  const app = serveCouncil(0, process.cwd(), (agent) => [process.execPath, fixture, agent, "model-blocked"]);
+  servers.push(app);
+  const c = await connect(app.url);
+  const room = c.room().id;
+  const { agent, run } = await c.start("claude");
+  expect(c.output()).not.toContain("/model");
+  c.send({ type: "configure", room, agent, run, preferences: { model: "sonnet", effort: "high" } });
+  c.send({ type: "send", room, turn: crypto.randomUUID(), text: "Wait for me", recipients: [{ agent, run }] });
+  await c.wait(() => c.slot(agent)?.attention === "model");
+  expect(c.output()).toContain("Allow this command?");
+  expect(c.room().turns[0]?.replies[0]?.status).toBe("queued");
+  const confirm = { type: "confirmPrompt" as const, room, run };
+  await c.rejects(confirm);
+  c.send({ type: "input", room, run, data: "\x1b" });
+  await c.wait(() => !!c.slot(agent)?.canConfirm);
+  expect(c.output()).not.toContain("[msg=");
+  c.send(confirm);
+  await c.wait(() => c.room().turns[0]?.replies[0]?.status === "complete");
+  expect(c.slot(agent)?.run).toBe(run);
+});
+
 test("only idle agents can switch, with valid settings and a matching current run", async () => {
   const app = launch();
   const c = await connect(app.url);
@@ -1540,9 +1592,12 @@ test("only idle agents can switch, with valid settings and a matching current ru
   const old = await c.start("codex");
   await c.rejects(configure);
   c.send({ ...configure, run: old.run });
-  await c.wait(() => !!c.slot("codex")?.ready && c.slot("codex")?.run !== old.run);
-  expect(c.slot("claude")?.run).toBe(claude.run);
+  await c.wait(() => c.slot("codex")?.attention === "switching");
   await c.rejects({ ...configure, run: old.run });
+  await c.wait(() => !!c.slot("codex")?.ready);
+  expect(c.slot("codex")?.run).toBe(old.run);
+  expect(c.slot("claude")?.run).toBe(claude.run);
+  await c.rejects({ ...configure, run: crypto.randomUUID() });
   const run = c.slot("codex")?.run;
   if (!run) throw Error("Missing session");
   await c.watch(run);

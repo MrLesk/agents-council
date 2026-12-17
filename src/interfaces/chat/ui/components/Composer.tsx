@@ -12,8 +12,8 @@ import {
   ReplyPreview,
 } from "../library";
 import { ArrowUp, ChevronDown, Users } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { messageLimit, names, type Agent, type Reply, type Slot } from "../../../../core/protocol";
+import { useEffect, useRef, useState } from "react";
+import { messageLimit, nameOf, agentNames, type Agent, type Reply, type Slot } from "../../../../core/protocol";
 import type { Send } from "../hooks/useCouncil";
 import { Choices, ReplyActivity, Summon, type MemberActions } from "./Members";
 
@@ -30,7 +30,7 @@ export function appendQuote(draft: Draft, slots: Slot[], agent: Agent, text: str
   const others = slots.some((slot) => slot.member && slot.agent !== agent);
   return {
     ...draft,
-    text: `${prefix}${names[agent]} wrote\n> ${text.replaceAll("\n", "\n> ")}\n\n`,
+    text: `${prefix}${nameOf(agent)} wrote\n> ${text.replaceAll("\n", "\n> ")}\n\n`,
     excluded: draft.replyTo ? draft.excluded : others ? [agent] : [],
   };
 }
@@ -45,7 +45,7 @@ interface Props extends Pick<MemberActions, "room" | "summon"> {
 }
 
 function list(slots: Slot[]) {
-  return slots.map((s) => names[s.agent]).join(" and ");
+  return agentNames(slots.map((s) => s.agent));
 }
 
 interface AudienceProps {
@@ -54,6 +54,56 @@ interface AudienceProps {
   choose: (recipients: Slot[]) => void;
 }
 
+function AudienceChoices({ members, selected, choose }: AudienceProps) {
+  const [picked, setPicked] = useState<Agent[]>();
+  if (picked) {
+    const group = members.filter((s) => picked.includes(s.agent));
+    return (
+      <>
+        <MenuLabel>Choose who answers</MenuLabel>
+        {members.map(({ agent }) => {
+          const active = picked.includes(agent);
+          return (
+            <MenuItem
+              key={agent}
+              selected={active}
+              aria-pressed={active}
+              onClick={() => setPicked(active ? picked.filter((a) => a !== agent) : [...picked, agent])}
+            >
+              <AgentLabel agent={agent} />
+            </MenuItem>
+          );
+        })}
+        <MenuItem tone="accent" disabled={!group.length} onClick={() => choose(group)}>
+          Apply
+        </MenuItem>
+      </>
+    );
+  }
+  return (
+    <>
+      <MenuLabel>Who should answer?</MenuLabel>
+      <MenuItem selected={members.length === selected.length} onClick={() => choose(members)}>
+        <Users /> Everyone
+      </MenuItem>
+      {members.map((slot) => (
+        <MenuItem
+          key={slot.agent}
+          selected={selected.length === 1 && selected.includes(slot)}
+          onClick={() => choose([slot])}
+        >
+          <AgentLabel agent={slot.agent} />
+        </MenuItem>
+      ))}
+      {members.length > 2 && (
+        <MenuItem onClick={() => setPicked(selected.length === members.length ? [] : selected.map((s) => s.agent))}>
+          <Users /> Choose several…
+        </MenuItem>
+      )}
+      <p>Everyone in this chat can see your message.</p>
+    </>
+  );
+}
 function Audience({ members, selected, choose }: AudienceProps) {
   const first = members[0];
   if (!first) return null;
@@ -61,23 +111,17 @@ function Audience({ members, selected, choose }: AudienceProps) {
     return <AgentLabel agent={first.agent} />;
   }
 
-  // At most three agents. Each choice names the complete audience, including pairs.
-  const groups = [
-    members,
-    ...(members.length > 1 ? members.map((s) => [s]) : []),
-    ...(members.length === 3 ? members.map((s) => members.filter((m) => m !== s)) : []),
-  ];
   const label = (group: Slot[]) =>
     group.length > 1 && group.length === members.length ? "Everyone" : list(group) || "Choose who answers";
   function option(group: Slot[]) {
     return (
       <>
-        {group.length === members.length && group.length > 1 ? (
+        {(group.length === members.length && group.length > 1) || group.length > 2 ? (
           <Users />
         ) : (
           group.map((s) => <AgentMark key={s.agent} agent={s.agent} />)
         )}
-        <span>{label(group)}</span>
+        <span>{group.length > 2 && group.length < members.length ? `${group.length} agents` : label(group)}</span>
       </>
     );
   }
@@ -96,26 +140,14 @@ function Audience({ members, selected, choose }: AudienceProps) {
       }
     >
       {(close) => (
-        <>
-          <MenuLabel>Who should answer?</MenuLabel>
-          {groups.map((group) => {
-            const current = group.length === selected.length && group.every((s) => selected.includes(s));
-            return (
-              <MenuItem
-                className={group.length === 2 && group.length < members.length ? "audience pair" : "audience"}
-                selected={current}
-                key={label(group)}
-                onClick={() => {
-                  close();
-                  choose(group);
-                }}
-              >
-                {option(group)}
-              </MenuItem>
-            );
-          })}
-          <p>Everyone in this chat can see your message.</p>
-        </>
+        <AudienceChoices
+          members={members}
+          selected={selected}
+          choose={(group) => {
+            close();
+            choose(group);
+          }}
+        />
       )}
     </Popover>
   );
@@ -192,7 +224,7 @@ export function Composer({ room, send, draft, edit, summon, parent, onSubmit, at
                     key={action}
                     variant={accept ? "plain" : "quiet"}
                     size="small"
-                    aria-label={`${action} folder access for ${names[agent]}`}
+                    aria-label={`${action} folder access for ${nameOf(agent)}`}
                     onClick={() => {
                       send({ type: "trust", room: room.id, run, path, accept });
                       field.current?.focus({ preventScroll: true });

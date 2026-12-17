@@ -1,5 +1,6 @@
 // A deterministic, offline interactive CLI for PTY and browser tests.
 import { readFileSync } from "node:fs";
+import { modelMenu } from "./model-menu";
 
 const agent = process.argv[2];
 if (!process.stdin.isTTY || !process.stdout.isTTY) process.exit(2);
@@ -10,7 +11,10 @@ function print(data: string) {
 }
 let showingHint = false;
 function idle() {
-  if (agent === "codex") print("\r\n› \x1b[2mTry a task\x1b[0m\x1b[10D");
+  if (agent === "pi") {
+    const border = "─".repeat(process.stdout.columns);
+    print(`\r\n${border}\r\n\r\n${border}\r\n/project\r\n0.0%/200k (auto)     model\x1b[3A\r`);
+  } else if (agent === "codex") print("\r\n› \x1b[2mTry a task\x1b[0m\x1b[10D");
   else if (agent === "claude" && mode === "suggestion") {
     showingHint = true;
     const border = "─".repeat(process.stdout.columns);
@@ -27,7 +31,8 @@ function idle() {
 }
 print(`\x1b[?2004h${agent} ready · ${process.pid} · ${process.cwd()}`);
 const mode = process.argv[3];
-if (process.argv.length > 4) print(`\r\nLaunch ${JSON.stringify(process.argv.slice(4))}`);
+if (!agent || process.argv.length > 4) process.exit(8);
+const picker = modelMenu(agent, mode, print, idle);
 const hookMenu = [
   "Hooks need review",
   "4 hooks are new or changed.",
@@ -121,6 +126,7 @@ process.stdin.on("data", (chunk) => {
     }
     return;
   }
+  if (!buffer && picker(data)) return;
   buffer += data;
   // A single paste can arrive across several PTY reads. Echo it as one edit.
   if (buffer.startsWith("\x1b[200~") && !buffer.endsWith("\r")) {
@@ -128,8 +134,13 @@ process.stdin.on("data", (chunk) => {
     data = buffer;
   }
   if (data.includes("hidden paste")) return;
+  if (agent === "pi" && data.startsWith("\x1b[200~")) {
+    print(`[paste #1 +${data.split("\n").length} lines]`);
+    return;
+  }
   print(`\x1b[K${data.replaceAll("\x1b[200~", "").replaceAll("\x1b[201~", "").replaceAll("\n", "\r\n")}`);
   if (!buffer.endsWith("\r")) return;
+  if (agent === "pi") print("\x1b[J");
   const message = buffer;
   buffer = "";
   if (message === "exit\r") process.exit(3);

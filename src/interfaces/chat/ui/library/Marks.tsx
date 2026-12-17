@@ -1,7 +1,7 @@
 import { Check, CheckCheck, CircleAlert, Clock3 } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { CSSProperties, ComponentProps } from "react";
 import { Popover } from "./Popover";
-import { names, type Agent } from "../../../../core/protocol";
+import { nameOf, profile, type Agent } from "../../../../core/protocol";
 
 export function CouncilMark() {
   return (
@@ -15,28 +15,29 @@ export function CouncilMark() {
   );
 }
 
+export function tone(agent: Agent): CSSProperties {
+  return { "--tone": profile(agent).color } as CSSProperties;
+}
 export function AgentMark({ agent }: { agent: Agent }) {
+  const { name, icon = Array.from(name)[0]?.toUpperCase() ?? "?" } = profile(agent);
   return (
-    <svg viewBox="0 0 32 32" className={`mark ${agent}`} aria-hidden="true">
-      {agent === "claude" && (
-        <g stroke="currentColor" strokeWidth="3.2" strokeLinecap="round">
-          {[0, 29, 59, 90, 120, 150].map((n) => (
-            <path key={n} d="M3 16H29" transform={`rotate(${n} 16 16)`} />
+    <svg viewBox="0 0 32 32" className="mark" style={tone(agent)} aria-hidden="true">
+      {typeof icon === "string" ? (
+        <text
+          fill="currentColor"
+          textAnchor="middle"
+          x="16"
+          y="24"
+          fontSize={icon.length > 1 ? 16 : 28}
+          fontWeight="bold"
+        >
+          {icon}
+        </text>
+      ) : (
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          {icon.map(({ path, width, color }) => (
+            <path key={path} d={path} stroke={color ?? "currentColor"} strokeWidth={width} />
           ))}
-        </g>
-      )}
-      {agent === "codex" && (
-        <g stroke="currentColor" strokeWidth="2.7" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 10Q4 6 8 6H24Q28 6 28 10V22Q28 26 24 26H8Q4 26 4 22Z" />
-          <path d="m10 12 4 4-4 4m7 0h5" />
-        </g>
-      )}
-      {agent === "agy" && (
-        <g fill="none" strokeWidth="4.3" strokeLinecap="round">
-          <path d="M3 25C10 22 9 6 16 6" stroke="#6dacff" />
-          <path d="M16 6C23 6 22 22 29 25" stroke="#7ee1b3" />
-          <path d="M12.5 8Q16 3.8 19.5 8" stroke="#ffd476" />
-          <path d="M3 25Q5 24 6 22" stroke="#ff8778" />
         </g>
       )}
     </svg>
@@ -60,14 +61,26 @@ export function Avatar({
   delivery?: Delivery;
 }) {
   return (
-    <span className={`profile ${agent}${delivery ? ` receipt ${delivery}` : ""}`} aria-hidden="true">
+    <span
+      style={tone(agent)}
+      className={`profile agent-${agent}${delivery ? ` receipt ${delivery}` : ""}`}
+      aria-hidden="true"
+    >
       <AgentMark agent={agent} />
       {delivery ? <DeliveryIcon state={delivery} /> : status && <i className={`dot ${status}`} />}
     </span>
   );
 }
 
-export function AgentLabel({ agent, label = names[agent], detail }: { agent: Agent; label?: string; detail?: string }) {
+export function AgentLabel({
+  agent,
+  label = nameOf(agent),
+  detail,
+}: {
+  agent: Agent;
+  label?: string;
+  detail?: string;
+}) {
   return (
     <span className="agent-label">
       <AgentMark agent={agent} />

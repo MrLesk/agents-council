@@ -1,15 +1,16 @@
+import { findAgent, adapterFor, agentIds } from "../agents/registry";
 import { createCouncil } from "../core/council";
 import { History } from "../core/history";
-import { agents, messageLimit, names, posts, type Agent, type Reply, type Room, type Slot } from "../core/protocol";
+import { messageLimit, nameOf, posts, type Agent, type Reply, type Room, type Slot } from "../core/protocol";
 
 export function recipients(value: string | undefined) {
   if (!value) throw new Error("Choose who to ask with --to claude,antigravity.");
   const selected: Agent[] = [];
   for (const part of value.split(",")) {
     const name = part.trim().toLowerCase();
-    const agent = agents.find((key) => key === name || names[key].toLowerCase() === name);
-    if (!agent) throw new Error("Choose from claude, codex and antigravity (agy).");
-    if (selected.includes(agent)) throw new Error(`Choose ${names[agent]} only once.`);
+    const agent = findAgent(name);
+    if (!agent) throw new Error(`Choose from ${agentIds().join(", ")}.`);
+    if (selected.includes(agent)) throw new Error(`Choose ${nameOf(agent)} only once.`);
     selected.push(agent);
   }
   return selected;
@@ -17,19 +18,23 @@ export function recipients(value: string | undefined) {
 
 function problem(reply: Reply, slot: Slot) {
   if (reply.status === "complete") return;
+  if (slot.error && !slot.run) return slot.error;
+  const command = adapterFor(slot.agent).command ?? slot.agent;
   if (reply.status === "cancelled" || reply.status === "interrupted" || !slot.run)
     return "The agent stopped before finishing its reply.";
   if (reply.needsEnter) return "Council could not confirm delivery. Check the agent in its own terminal.";
   switch (slot.attention) {
+    case "model":
+      return `Couldn’t confirm the requested model or reasoning level. Check /model in ${command}.`;
     case "login":
-      return `Sign in with ${slot.agent} and try again.`;
+      return `Sign in with ${command} and try again.`;
     case "folder":
-      return `Run ${slot.agent} in this folder to review access, then try again.`;
+      return `Run ${command} in this folder to review access, then try again.`;
     case "hooks":
     case "choice":
     case "setup":
     case "approval":
-      return `Open ${slot.agent} in this folder to review its prompt.`;
+      return `Open ${command} in this folder to review its prompt.`;
   }
 }
 

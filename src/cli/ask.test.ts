@@ -27,6 +27,7 @@ exec "$FIXTURE_BUN" "$FIXTURE_AGENT" ${agent} ${mode} "$@"
   }
   const env = {
     HOME: cwd,
+    USERPROFILE: cwd,
     PATH: bin,
     FIXTURE_BUN: process.execPath,
     FIXTURE_AGENT: join(import.meta.dir, "../test/agent.ts"),
@@ -65,7 +66,16 @@ exec "$FIXTURE_BUN" "$FIXTURE_AGENT" ${agent} ${mode} "$@"
         return { pid: Number(pid), agent };
       });
   }
-  return { cwd, run, ask, launches };
+  async function manage(...args: string[]) {
+    const proc = run(["agent", ...args]);
+    const [exit, out, err] = await Promise.all([
+      proc.exited,
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
+    return { exit, out, err };
+  }
+  return { cwd, run, ask, launches, manage };
 }
 
 test("ask rejects empty or invalid questions and checks all executables before starting the group", async () => {
@@ -88,6 +98,26 @@ test("ask rejects empty or invalid questions and checks all executables before s
 
 // These integration tests install small executable shell scripts as the agent commands.
 const shellTest = test.skipIf(process.platform === "win32");
+shellTest("ask starts all three commands without arguments and reports an interrupted model choice", async () => {
+  const { cwd, ask, launches } = fixture({ claude: "normal", agy: "normal", codex: "model-blocked" });
+  const store = new History(cwd, join(cwd, ".agents-council", "chats"));
+  store.remember(null, {
+    claude: { model: "sonnet", effort: "high" },
+    agy: { model: "gemini-4-hydrogen", effort: "xhigh" },
+    codex: { model: "gpt-6.2-sol", effort: "medium" },
+  });
+  const result = await ask("--to", "claude,agy,codex", "--independent", "Hello");
+  expect(launches()).toHaveLength(3);
+  expect(result.ok).toBe(false);
+  expect(
+    result.replies
+      .filter((r) => r.acknowledged)
+      .map((r) => r.agent)
+      .sort(),
+  ).toEqual(["agy", "claude"]);
+  expect(result.replies.find((r) => r.agent === "codex")?.error).toContain("/model");
+});
+
 shellTest("ask returns only the named agents and one round of linked peer replies, then closes both", async () => {
   const { cwd, ask, launches } = fixture({ claude: "discussion", agy: "discussion", codex: "normal" });
   const { ok, replies } = await ask("--to", "claude,antigravity", "Discuss this");
@@ -222,4 +252,96 @@ shellTest("a failed transcript write leaves the single JSON answer available and
   expect(await proc.exited).toBe(1);
   expect(JSON.parse(await new Response(proc.stdout).text()).replies[0].text).toBe("Reply from claude ✓");
   expect(await new Response(proc.stderr).text()).toContain("save the chat");
+});
+
+test("local adapters are explicit copies and broken files do not take down other agents", async () => {
+  const { cwd, manage, launches } = fixture();
+  const file = join(cwd, "example.ts");
+  writeFileSync(file, readFileSync(join(import.meta.dir, "../../examples/agent/index.ts")));
+  expect((await manage("list")).out).not.toContain("example");
+  expect((await manage("add", file)).exit).toBe(0);
+  expect((await manage("add", file)).exit).not.toBe(0);
+  writeFileSync(file, 'throw Error("Changed source")');
+  const list = await manage("list");
+  expect(list.out).toContain("example\tExample\texample");
+  expect(list.err).toBe("");
+  const installed = join(cwd, ".agents-council", "adapters", "example.mjs");
+  writeFileSync(installed, 'throw Error("Broken module")');
+  const broken = await manage("list");
+  expect(broken.exit).toBe(0);
+  expect(broken.out).toContain("pi\tPi\tpi");
+  expect(broken.out).not.toContain("example");
+  expect(broken.err).toContain("Skipping adapter example");
+  expect((await manage("remove", "../example")).exit).not.toBe(0);
+  expect((await manage("remove", "example")).exit).toBe(0);
+  expect(existsSync(installed)).toBeFalse();
+  expect((await manage("remove", "pi")).exit).not.toBe(0);
+  expect(launches()).toEqual([]);
+});
+
+shellTest(
+  "a new adapter can join Pi, exchange replies, and leave its chat readable after removal",
+  async () => {
+    const { cwd, manage, run, ask, launches } = fixture({ pi: "discussion", "sample-tool": "discussion" });
+    const file = join(cwd, "sample.js");
+    writeFileSync(
+      file,
+      `export default {
+    id:"sample", command:"sample-tool", name:"Sample Bot", icon:"S", color:"#305588",
+    models:{local:"Local"},efforts:["fast"],
+    configure({model,effort}){
+      if(model!=="local"||effort!=="fast") throw new Error("Missing preferences");
+      return (view,ready)=>ready && view.cursor.before.trim()==="❯" ? true : undefined
+    },
+    inspect(view){return view.cursor.before.trim()==="❯" && !view.cursor.after.trim()?"ready":"blocked"},
+    formatMessage({text}){return text.replace("quiet example","stay silent")},
+    replyLine(line){return line.replace("sample-tool","custom terminal")}
+  }`,
+    );
+    expect((await manage("add", file)).exit).toBe(0);
+    const root = join(cwd, ".agents-council", "chats");
+    const preferences = { model: "local", effort: "fast" };
+    new History(cwd, root).remember(cwd, { sample: preferences });
+    const silence = await ask("--to", "sample", "--timeout", "3", "quiet example");
+    expect(silence.replies[0]).toMatchObject({ agent: "sample", acknowledged: true, text: "" });
+    const proc = run(["ask", "--to", "Sample Bot,pi", "--json", "--save", "--timeout", "4", "Review"]);
+    const result: Result = JSON.parse(await new Response(proc.stdout).text());
+    expect(await proc.exited).toBe(0);
+    expect(result.replies.map((r) => r.text).sort()).toEqual([
+      "Comment from custom terminal ✓",
+      "Comment from pi ✓",
+      "Reply from custom terminal ✓",
+      "Reply from pi ✓",
+    ]);
+    expect(result.replies.every((r) => r.acknowledged)).toBeTrue();
+    expect(
+      launches()
+        .map(({ agent }) => agent)
+        .sort(),
+    ).toEqual(["pi", "sample-tool", "sample-tool"]);
+    expect((await manage("remove", "sample")).exit).toBe(0);
+    expect((await ask("--to", "sample", "hello")).ok).toBeFalse();
+    const store = new History(cwd, root);
+    const chat = store.load()[0];
+    if (!chat?.transcriptPath) throw new Error("Missing transcript");
+    expect(chat.slots.some((slot) => slot.agent === "sample")).toBeFalse();
+    expect(chat.turns[0]?.replies.find((r) => r.agent === "sample")?.text).toBe("Reply from custom terminal ✓");
+    expect(chat.turns[0]?.replies.find((r) => r.agent === "pi")?.receipts).toEqual({ sample: "read" });
+    store.save(chat);
+    const saved = JSON.parse(readFileSync(chat.transcriptPath, "utf8"));
+    expect(saved.members).toContain("sample");
+    expect(saved.settings.sample).toEqual(preferences);
+  },
+  10000,
+);
+
+shellTest("an invalid adapter callback stops only its own terminal", async () => {
+  const { cwd, manage, ask } = fixture({ faulty: "normal", pi: "normal" });
+  const file = join(cwd, "faulty.js");
+  writeFileSync(file, 'export default {id:"faulty",name:"Faulty",color:"#ffaa00",inspect(){return "invalid"}}');
+  expect((await manage("add", file)).exit).toBe(0);
+  const result = await ask("--to", "pi,faulty", "--independent", "--timeout", "3", "Review");
+  expect(result.ok).toBeFalse();
+  expect(result.replies.find((r) => r.agent === "faulty")?.error).toBeTruthy();
+  expect(result.replies.find((r) => r.agent === "pi")?.text).toBe("Reply from pi ✓");
 });

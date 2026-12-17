@@ -1,7 +1,7 @@
 import { AgentMark, Button, CouncilMark, DeliveryIcon, Dialog, Disclosure, MenuItem } from "../library";
 import { CircleHelp, MessageCircle, Plus, SquarePen, Users } from "lucide-react";
 import { useState } from "react";
-import { names, type Workspace } from "../../../../core/protocol";
+import { nameOf, type Workspace } from "../../../../core/protocol";
 import type { Send } from "../hooks/useCouncil";
 import { Projects } from "./Projects";
 
@@ -40,7 +40,7 @@ export function Sidebar({ workspace, menu, connected, send, back }: Props) {
       <nav className="councils" aria-label="Recent chats">
         {!recent.length && <p className="no-chats">No recent chats</p>}
         {recent.map((r) => {
-          const title = r.name || r.members.map((a) => names[a]).join(", ");
+          const title = r.name || r.members.map((a) => nameOf(a)).join(", ");
           return (
             <MenuItem
               key={r.id}
@@ -70,7 +70,7 @@ export function Sidebar({ workspace, menu, connected, send, back }: Props) {
       {showHelp && (
         <Dialog title="How it works" className="help" onDismiss={() => setShowHelp(false)} closeLabel="Close help">
           <div className="help-body">
-            <p>Ask up to three AI agents the same question and compare their answers.</p>
+            <p>Ask several AI agents the same question and compare their answers.</p>
             <ul className="help-actions">
               <li>
                 <MessageCircle />
@@ -159,6 +159,7 @@ export function Sidebar({ workspace, menu, connected, send, back }: Props) {
                 Choose a <strong>Model</strong>. If available, use <strong>Reasoning</strong> to set how much effort it
                 spends on each answer.
               </p>
+              <p>If there are no sliders, open the agent’s terminal to change its model.</p>
               <p>New chats use your last choice for each agent. Other chats keep their own settings.</p>
             </Disclosure>
             <Disclosure group="help-topic" title="Where are my chats saved?">

@@ -1,12 +1,12 @@
+import { agentIds } from "../agents/registry";
 import {
-  agents,
-  sessionArgs,
+  validPreferences,
   posts,
   newReference,
   nextMessageTime,
   type Turn,
   type Reply,
-  names,
+  nameOf,
   roomNameLimit,
   type Agent,
   type Command,
@@ -42,7 +42,7 @@ export function createCouncil(
     id: crypto.randomUUID(),
     sharing: "immediate",
     name,
-    slots: agents.map((agent) => ({ agent, ready: false, preferences: history.defaults?.[agent] })),
+    slots: agentIds().map((agent) => ({ agent, ready: false, preferences: history.defaults?.[agent] })),
     turns: [],
   });
   const rounds = new Map<Room, () => void>();
@@ -56,9 +56,11 @@ export function createCouncil(
 
   function spawn(room: Room, slot: Slot, project: Project, resolved?: string[]) {
     if (slot.run) throw new Error("This agent is already running.");
+    if (slot.preferences && !validPreferences(slot.agent, slot.preferences))
+      throw new Error(`Choose a supported model and reasoning level for ${nameOf(slot.agent)} before starting it.`);
     const session = new AgentTerminal(
       slot,
-      [...(resolved ?? getCommand(slot.agent)), ...sessionArgs(slot.agent, slot.preferences)],
+      resolved ?? getCommand(slot.agent),
       workingDirectory(history.cwd({ project, id: room.id }), project === null),
       () => {
         if (room.slots.includes(slot)) changed(room);
@@ -77,7 +79,7 @@ export function createCouncil(
     } catch (error) {
       slot.error = errorMessage(
         error,
-        `Couldn’t start ${names[slot.agent]}. Check the installation and project folder.`,
+        `Couldn’t start ${nameOf(slot.agent)}. Check the installation and project folder.`,
       );
     }
   }

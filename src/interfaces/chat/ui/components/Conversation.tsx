@@ -14,10 +14,10 @@ import { ChevronDown, ChevronUp, Paperclip, Quote, Reply as ReplyIcon, X } from 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
-  agents,
   attachmentList,
   posts,
-  names,
+  nameOf,
+  agentNames,
   timeline,
   type Agent,
   type Reply,
@@ -65,7 +65,7 @@ function UserReceipt({ reply, room, turn, send, open }: UserMessageProps & { rep
   const state = queued ? "queued" : attention ? "attention" : acknowledged ? "read" : "sent";
   const label = receiptStatus(reply, followUp);
   return (
-    <Receipt agent={agent} state={state} label={`${names[agent]} · ${label}`}>
+    <Receipt agent={agent} state={state} label={`${nameOf(agent)} · ${label}`}>
       {(close) => (
         <>
           <AgentInfo agent={agent} status={label} />
@@ -93,10 +93,10 @@ function UserReceipt({ reply, room, turn, send, open }: UserMessageProps & { rep
 function PeerReceipts({ post }: { post: Reply }) {
   return (
     <>
-      {agents.map((agent) => {
+      {Object.keys(post.receipts ?? {}).map((agent) => {
         const state = post.receipts?.[agent];
         if (!state || agent === post.agent) return null;
-        const label = state === "read" ? `Read by ${names[agent]}` : `Sent to ${names[agent]}`;
+        const label = state === "read" ? `Read by ${nameOf(agent)}` : `Sent to ${nameOf(agent)}`;
         return (
           <Receipt key={agent} agent={agent} state={state} align="left" label={label}>
             {() => <AgentInfo agent={agent} label={label} />}
@@ -166,7 +166,7 @@ function QuoteSelection({ byRef, quote }: { byRef: Map<string, Reply>; quote: Pr
       variant="primary"
       className="quote-selection"
       style={{ left: passage.left, top: passage.top }}
-      aria-label={`Quote selected text from ${names[post.agent]}`}
+      aria-label={`Quote selected text from ${nameOf(post.agent)}`}
       onPointerDown={(event) => event.preventDefault()}
       onClick={() => {
         document.getSelection()?.removeAllRanges();
@@ -215,7 +215,7 @@ function AgentAnswer({
         variant="quiet"
         ref={edge === "top" ? control : undefined}
         className="fold-answer"
-        aria-label={`${label} answer from ${names[agent]}`}
+        aria-label={`${label} answer from ${nameOf(agent)}`}
         aria-controls={`answer-${ref}`}
         aria-expanded={!collapsed}
         onClick={() => {
@@ -240,7 +240,7 @@ function AgentAnswer({
             <IconButton
               icon={ReplyIcon}
               className="reply-button"
-              label={`Reply to ${names[agent]}`}
+              label={`Reply to ${nameOf(agent)}`}
               onClick={() => respond(post)}
               size="compact"
             />
@@ -276,7 +276,7 @@ function UserMessage({ room, turn, send, open, parent }: UserMessageProps & { pa
       }
     >
       {parent && <ReplyPreview post={parent} />}
-      {turn.to && <div className="directed">To {turn.to.map((agent) => names[agent]).join(" and ")}</div>}
+      {turn.to && <div className="directed">To {agentNames(turn.to)}</div>}
       {turn.text && <div className="prose">{turn.text}</div>}
       <Attachments files={turn.files} />
     </Message>

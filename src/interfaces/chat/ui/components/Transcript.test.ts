@@ -1,3 +1,4 @@
+import "../../../../agents/registry";
 import { expect, test } from "bun:test";
 import type { Room } from "../../../../core/protocol";
 import { textExport } from "./Transcript";

@@ -1,8 +1,8 @@
 import { Reply as ReplyIcon, X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { names, type Agent, type Reply } from "../../../../core/protocol";
+import { nameOf, type Agent, type Reply } from "../../../../core/protocol";
 import { Button, IconButton } from "./Controls";
-import { Avatar } from "./Marks";
+import { Avatar, tone } from "./Marks";
 import { ReplyText } from "./ReplyText";
 
 export function Message({
@@ -28,11 +28,11 @@ export function Message({
     );
   }
   return (
-    <div id={id} tabIndex={-1} className={`message reply ${agent}`}>
+    <div id={id} tabIndex={-1} className="message reply" data-agent={agent} style={tone(agent)}>
       <Avatar agent={agent} />
       <div className="bubble">
         <div className="byline">
-          {names[agent]}
+          {nameOf(agent)}
           {actions && <div className="reply-actions">{actions}</div>}
         </div>
         {children}
@@ -85,9 +85,9 @@ export function TypingIndicator({ agents, label }: { agents: Agent[]; label: str
 
 export function ReplyPreview({ post, cancel }: { post?: Reply; cancel?: () => void }) {
   if (!post) return null;
-  const author = names[post.agent];
+  const author = nameOf(post.agent);
   return (
-    <div className={`reply-preview ${post.agent}`}>
+    <div className="reply-preview" style={tone(post.agent)}>
       <Button
         variant="bare"
         className="original"

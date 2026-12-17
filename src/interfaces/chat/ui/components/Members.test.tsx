@@ -1,6 +1,7 @@
+import { agentIds } from "../../../../agents/registry";
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { agents, type Agent, type Reply, type Room, type Slot, type Turn } from "../../../../core/protocol";
+import type { Agent, Reply, Room, Slot, Turn } from "../../../../core/protocol";
 import { ReplyActivity } from "./Members";
 
 function reply(agent: Agent, status: Reply["status"] = "waiting"): Reply {
@@ -13,7 +14,7 @@ function render(turns: Partial<Turn>[], overrides: Partial<Slot> = {}) {
     name: "Chat",
     sharing: "immediate",
     project: null,
-    slots: agents.map((agent) => ({ agent, member: true, run: agent, ready: false, ...overrides })),
+    slots: agentIds().map((agent) => ({ agent, member: true, run: agent, ready: false, ...overrides })),
     turns: turns.map((turn, i) => ({ id: String(i), time: i, text: "Question", replies: [], ...turn })),
   };
   return renderToStaticMarkup(<ReplyActivity room={room} />);

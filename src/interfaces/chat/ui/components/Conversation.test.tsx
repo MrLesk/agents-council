@@ -1,3 +1,4 @@
+import "../../../../agents/registry";
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Room, Slot } from "../../../../core/protocol";
@@ -148,7 +149,7 @@ test("a collapsed answer keeps its preview and actions without folding other pos
     expect(view).toContain('aria-label="Codex · Read"');
     expect(view).toContain('aria-label="Sent to Antigravity"');
     expect(view).not.toContain('aria-label="Read by Codex"');
-    expect(view.match(/class="message reply codex"/g)).toHaveLength(2);
+    expect(view.match(/class="message reply" data-agent="codex"/g)).toHaveLength(2);
     expect(view.match(/class="receipts"/g)).toHaveLength(2);
     expect(view.match(/aria-label="Reply to Codex"/g)).toHaveLength(2);
     expect(view).not.toContain('aria-label="Quote');

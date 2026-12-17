@@ -2,7 +2,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import { Terminal, type ITerminalAddon } from "@xterm/headless";
 import {
   folderMenu,
-  isCodexHookReview,
+  terminalView,
   prompt,
   promptNotice,
   promptState,
@@ -10,16 +10,20 @@ import {
   visibleText,
   observing,
   type Delivery,
+  type ReplyHistory,
 } from "./markers";
 import { nextMessageTime, posts, type Agent, type Event, type Reply, type Slot, type Turn } from "./protocol";
+import { adapterFor } from "../agents/registry";
+import type { AgentAdapter, ModelStep } from "../agents/adapter";
 
 export function agentCommand(agent: Agent): string[] {
-  const path = Bun.which(agent);
-  if (!path) throw new Error(`Couldn’t find the “${agent}” command. Check the installation and restart Council.`);
-  return agent === "codex" ? [path, "--no-alt-screen"] : [path];
+  const command = adapterFor(agent).command ?? agent;
+  const path = Bun.which(command);
+  if (!path) throw new Error(`Couldn’t find the “${command}” command. Check the installation and restart Council.`);
+  return [path];
 }
 
-type Pending = { delivery: Delivery; peers: Reply[]; tag: string; directInput?: boolean };
+type Pending = { delivery: Delivery; peers: Reply[]; tag: string; history: ReplyHistory; directInput?: boolean };
 const initialSize = { cols: 110, rows: 32 };
 
 export class AgentTerminal {
@@ -37,7 +41,12 @@ export class AgentTerminal {
   private confirmedPrompt?: string;
   private awaitingEcho = false;
   private untouched = true;
+  private readonly skipped = new Set<string>();
+  private readonly adapter: AgentAdapter;
   private direction?: { accept: boolean; timer: Timer };
+  private picker?: ModelStep;
+  private modelTimer?: Timer;
+  private reviewModel = false;
   private refused = false;
   private submitTimer?: Timer;
   private inspectTimer?: Timer;
@@ -51,14 +60,15 @@ export class AgentTerminal {
     private change: () => void,
     private emit: (event: Event) => void,
   ) {
+    this.adapter = adapterFor(slot.agent);
+    this.prepareModel();
     // The serializer works on both xterm builds. Its published types only declare the browser build.
     this.serializer = new SerializeAddon();
     this.screen.loadAddon(this.serializer as unknown as ITerminalAddon);
     const env: NodeJS.ProcessEnv = { ...process.env, PWD: cwd, TERM: "xterm-256color", COLORTERM: "truecolor" };
     // The parent can be a plain log stream. Preserve terminal styles so xterm
     // can distinguish a CLI hint from a real draft with identical text.
-    if (slot.agent === "claude" || slot.agent === "agy") delete env.NO_COLOR;
-    if (slot.agent === "claude") env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = "1";
+    if (this.adapter.colorHints) delete env.NO_COLOR;
     this.process = Bun.spawn(command, {
       cwd,
       env,
@@ -129,10 +139,51 @@ export class AgentTerminal {
   }
 
   confirmPrompt() {
+    if (this.reviewModel && this.slot.canConfirm && this.readiness === "ready") {
+      this.reviewModel = false;
+      this.inspect(true);
+      return;
+    }
     if (!this.slot.canConfirm || this.readiness !== "unknown")
       throw new Error("Check that the agent is ready and its message box is empty.");
     this.confirmedPrompt = this.promptLine();
     this.inspect();
+  }
+
+  private prepareModel() {
+    const { preferences } = this.slot;
+    if (preferences?.model || preferences?.effort) {
+      this.picker = this.adapter.configure?.({ ...preferences });
+      if (typeof this.picker !== "function") throw new Error("This adapter cannot change settings.");
+    }
+  }
+
+  applyPreferences() {
+    this.observe(() => this.prepareModel());
+    this.inspect(true);
+  }
+
+  private endSwitch(review = false) {
+    clearTimeout(this.modelTimer);
+    this.modelTimer = undefined;
+    this.picker = undefined;
+    this.reviewModel = review;
+  }
+
+  private selectModel(ready: boolean) {
+    if (!this.picker || this.awaitingEcho || (!this.modelTimer && !ready)) return;
+    const key = this.picker(terminalView(this.screen, this.untouched), ready);
+    if (key === true) return this.endSwitch();
+    if (!this.modelTimer) {
+      this.modelTimer = setTimeout(() => {
+        this.endSwitch(true);
+        this.inspect(true);
+      }, 8000);
+    }
+    if (!key) return;
+    this.untouched = false;
+    this.awaitingEcho = this.write(key);
+    if (!this.awaitingEcho) this.endSwitch(true);
   }
 
   private cancelDirection() {
@@ -149,7 +200,9 @@ export class AgentTerminal {
   }
 
   decideFolder(path: string, accept: boolean) {
-    const menu = this.readiness === "folder" && folderMenu(visibleText(this.screen), this.slot.agent, this.cwd);
+    const menu =
+      this.readiness === "folder" &&
+      this.observe(() => folderMenu(visibleText(this.screen), this.slot.agent, this.cwd));
     if (!menu || this.slot.trustPath !== path || path !== this.cwd)
       throw new Error("The folder request changed. Review it in the agent’s terminal.");
     this.slot.trustPath = undefined;
@@ -170,6 +223,7 @@ export class AgentTerminal {
 
   input(data: string) {
     this.cancelDirection();
+    if (this.modelTimer) this.endSwitch(true);
     if (this.slot.attention !== "folder") this.untouched = false;
     // Releasing a pending paste checks the queue. Block it until this keystroke has been drawn.
     this.awaitingEcho = true;
@@ -186,21 +240,28 @@ export class AgentTerminal {
 
   private get readiness() {
     if (this.closed || this.refused || this.awaitingEcho) return "blocked";
-    const state = promptState(this.screen, this.slot.agent, this.untouched);
+    const state = this.observe(() => promptState(this.screen, this.slot.agent, this.untouched)) ?? "blocked";
     if (this.pending && (state === "ready" || state === "unknown")) return "blocked";
     if (state === "unknown" && this.confirmedPrompt === this.promptLine()) return "ready";
     return state;
   }
 
   get idle() {
-    return this.slot.ready && !this.pending && this.queue.length === 0 && this.readiness === "ready";
+    return (
+      this.slot.ready &&
+      !this.picker &&
+      !this.reviewModel &&
+      !this.pending &&
+      this.queue.length === 0 &&
+      this.readiness === "ready"
+    );
   }
 
   // Deliveries belong to this exact process. A replacement never inherits work.
   enqueue(delivery: Delivery) {
     if (this.closed) {
       delivery.reply.status = "cancelled";
-    } else if (this.queue.length === 0 && this.readiness === "ready") {
+    } else if (this.idle) {
       this.submit(delivery);
     } else {
       this.queue.push(delivery);
@@ -220,7 +281,7 @@ export class AgentTerminal {
           !this.shared.has(post) &&
           post !== delivery.parent,
       )
-      .slice(-6);
+      .slice(-Math.max(6, turn.replies.length - 1));
     const first = !this.recent.length;
     if (!followUp) {
       this.recent.push(turn);
@@ -229,18 +290,23 @@ export class AgentTerminal {
     reply.status = "waiting";
     const tag = crypto.randomUUID().slice(0, 12).replace("-", "");
     this.untouched = false;
-    this.pending = { delivery, peers, tag };
+    this.pending = { delivery, peers, tag, history: {} };
     this.slot.ready = false;
-    const before = visibleText(this.screen);
-    this.write(prompt(tag, delivery, peers, first, this.screen.modes.bracketedPasteMode));
+    const before = terminalView(this.screen, false);
+    const input = this.observe(() => prompt(tag, delivery, peers, first, before.bracketedPaste));
+    if (!input) return;
+    this.write(input);
     // Both Ink and TUI paste handlers can swallow an Enter in the same event as a paste.
     this.submitTimer = setTimeout(() => {
       this.submitTimer = undefined;
       if (this.pending?.tag !== tag) return;
-      const after = visibleText(this.screen);
-      const paste = /\[pasted (?:text|content)[^\]]*\]/i;
-      const echoed = after.includes(`[msg=${tag}]`) || (paste.test(after) && !paste.test(before));
-      if (echoed && !promptNotice(after)) {
+      const after = terminalView(this.screen, false);
+      const echoed =
+        after.text.includes(`[msg=${tag}]`) || this.observe(() => this.adapter.pasted?.(before, after)) === true;
+      // A CLI can replace its editor with a permission prompt during a paste.
+      const state = promptNotice(after.text) ?? this.observe(() => this.adapter.inspect(after));
+      if (this.closed) return;
+      if (echoed && (state === "ready" || state === "unknown" || state === "blocked")) {
         if (this.write("\r") && this.recordReceipts(this.pending, "sent")) this.change();
       } else {
         reply.needsEnter = true;
@@ -265,13 +331,26 @@ export class AgentTerminal {
     return changed;
   }
 
+  // Third-party code runs synchronously. A bad callback must not crash the
+  // server or leave a pending Enter in another terminal.
+  private observe<T>(read: () => T): T | undefined {
+    try {
+      return read();
+    } catch {
+      this.slot.error = "Agent adapter failed. Check its installation.";
+      if (!this.closed) void this.stop();
+    }
+  }
+
   private inspect(changed = false) {
     clearTimeout(this.inspectTimer);
     this.inspectTimer = undefined;
     if (this.pending && !this.submitTimer) {
       const { delivery, peers, tag } = this.pending;
       const { reply, parent, followUp } = delivery;
-      const result = readReply(this.screen, tag);
+      const history = this.pending.history;
+      const result = this.observe(() => readReply(this.screen, tag, history, this.adapter.replyLine));
+      if (!result) return;
       if (result.acknowledged && !reply.acknowledged) {
         reply.acknowledged = true;
         this.recordReceipts(this.pending, "read");
@@ -300,7 +379,9 @@ export class AgentTerminal {
     }
     const state = this.readiness;
     const menu =
-      state === "folder" && this.untouched && folderMenu(visibleText(this.screen), this.slot.agent, this.cwd);
+      state === "folder" &&
+      this.untouched &&
+      this.observe(() => folderMenu(visibleText(this.screen), this.slot.agent, this.cwd));
     if (!menu) this.cancelDirection();
     else if (this.direction && menu.selected === this.direction.accept) {
       this.confirmFolder(this.direction.accept);
@@ -312,21 +393,35 @@ export class AgentTerminal {
       this.slot.trustPath = trustPath;
       changed = true;
     }
-    // Do this at most once, before any chat or direct terminal input. Keep
-    // startup and queued messages pending until Codex redraws the prompt.
-    if (this.slot.agent === "codex" && this.untouched) {
+    // Only skip a recognized startup notice once, before the first prompt.
+    if (this.untouched && this.adapter.escape) {
       if (state === "ready") this.untouched = false;
-      if (state === "hooks" && isCodexHookReview(visibleText(this.screen))) {
-        this.untouched = false;
-        this.write("\x1b");
-        return;
+      if (state === "choice" || state === "hooks") {
+        const reason = this.observe(() => this.adapter.escape?.(visibleText(this.screen)));
+        if (reason && !this.skipped.has(reason)) {
+          this.skipped.add(reason);
+          this.write("\x1b");
+          return;
+        }
+        // Update notices may be redrawn briefly after Escape.
+        if (reason === "update" && this.slot.starting) return;
       }
     }
     let ready = state === "ready";
-    const attention = state === "ready" || state === "unknown" || state === "blocked" ? undefined : state;
+    let attention = state === "ready" || state === "unknown" || state === "blocked" ? undefined : state;
     if ((ready || attention) && this.slot.starting) {
       clearTimeout(this.startupTimer);
       this.slot.starting = false;
+    }
+    if (this.picker && !this.closed) {
+      if (this.modelTimer && attention && !["choice", "busy"].includes(attention)) this.endSwitch(true);
+      else this.observe(() => this.selectModel(ready));
+      if (this.modelTimer) attention = "switching";
+    }
+    if (this.picker || this.closed) ready = false;
+    if (this.reviewModel) {
+      attention = "model";
+      ready = false;
     }
     if (ready && this.queue.length) {
       const delivery = this.queue.shift();
@@ -336,7 +431,9 @@ export class AgentTerminal {
         changed = true;
       }
     }
-    const canConfirm = !this.slot.starting && state === "unknown";
+    const canConfirm = this.reviewModel
+      ? state === "ready"
+      : !this.slot.starting && !this.modelTimer && state === "unknown";
     if (
       this.slot.ready !== ready ||
       !!this.slot.canConfirm !== canConfirm ||
@@ -376,6 +473,7 @@ export class AgentTerminal {
 
   stop() {
     if (!this.closed) {
+      this.endSwitch();
       this.closed = true;
       this.slot.ready = false;
       this.cancelQueue();
@@ -391,6 +489,7 @@ export class AgentTerminal {
   }
 
   private finish(code: number) {
+    this.endSwitch();
     clearTimeout(this.startupTimer);
     if (this.refused) this.slot.member = false;
     else if (!this.closed) this.slot.error = code === 0 ? "Stopped." : "Stopped unexpectedly.";

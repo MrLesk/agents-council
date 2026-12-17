@@ -1,11 +1,11 @@
-import { CouncilMark, AgentMark, ReplyText } from "../library";
+import { CouncilMark, AgentMark, ReplyText, tone } from "../library";
 import type { Nodes } from "mdast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { flushSync } from "react-dom";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { type Agent, type Room, names, timeline } from "../../../../core/protocol";
+import { type Agent, type Room, nameOf, agentNames, timeline } from "../../../../core/protocol";
 
 const timestamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 const markdown = unified().use(remarkParse).use(remarkGfm);
@@ -65,13 +65,13 @@ function messages(room: Room) {
     if (post) {
       const { agent, text, ref, replyTo, status } = post;
       if (status !== "complete" || !text) continue;
-      result.push({ id: ref, author: names[agent], agent, text, details: context(replyTo) });
-      references.set(ref, `#${result.length} (${names[agent]})`);
+      result.push({ id: ref, author: nameOf(agent), agent, text, details: context(replyTo) });
+      references.set(ref, `#${result.length} (${nameOf(agent)})`);
       continue;
     }
     result.push({
       id: turn.id,
-      author: turn.to?.length ? `You to ${turn.to.map((agent) => names[agent]).join(" and ")}` : "You",
+      author: turn.to?.length ? `You to ${agentNames(turn.to)}` : "You",
       text: [turn.text, ...(turn.files ?? []).map(({ name, size }) => `Attached file: ${name} (${size} bytes)`)]
         .filter(Boolean)
         .join("\n\n"),
@@ -141,7 +141,7 @@ export function PrintChat({ room }: { room: Room }) {
       </div>
       {snapshot.name !== snapshot.turns[0]?.text && <h1>{snapshot.name || "Council chat"}</h1>}
       {messages(snapshot).map(({ id, author, agent, details, text }, index) => (
-        <section key={id} className={agent ?? "human"}>
+        <section key={id} className={agent ? "agent" : "human"} style={agent ? tone(agent) : undefined}>
           <div className="print-author">
             <span>#{index + 1}</span> {agent && <AgentMark agent={agent} />} {author}
             {details && <small>{details}</small>}

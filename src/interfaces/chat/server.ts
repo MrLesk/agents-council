@@ -1,7 +1,9 @@
+import { profiles } from "../../agents/catalog";
 import type { ServerWebSocket } from "bun";
 import {
   attachmentBytes,
-  sessionArgs,
+  validPreferences,
+  nameOf,
   command,
   type Agent,
   type Command,
@@ -27,6 +29,18 @@ export function serveCouncil(
   pick?: FolderPicker,
 ) {
   const rooms = history.loadAll();
+  // Missing commands remain discoverable, but don't block a first send to the installed group.
+  function availableAgents() {
+    return [...profiles.values()].map((item) => {
+      try {
+        getCommand(item.id);
+        return item;
+      } catch {
+        return { ...item, unavailable: true };
+      }
+    });
+  }
+
   const writes = new Map<Room, Timer>();
   const clients = new Set<Client>();
   const council = createCouncil(history, rooms, changed, getCommand, (run, event) => {
@@ -38,10 +52,11 @@ export function serveCouncil(
     if (client.send(JSON.stringify(event)) === 0) client.close(1013, "Reconnect to refresh");
   }
 
-  function sync(client: Client) {
+  function sync(client: Client, initial = false) {
     const room = client.data.room;
     publish(client, {
       type: "workspace",
+      catalog: initial ? availableAgents() : undefined,
       cwd: history.cwd(room),
       projects: history.projects,
       room,
@@ -179,28 +194,21 @@ export function serveCouncil(
         for (const slot of room.slots) if (slot.run) void target(room, slot.run).stop();
         return refresh();
       case "configure": {
-        const index = room.slots.findIndex((s) => s.agent === message.agent);
-        const slot = room.slots[index];
+        const slot = room.slots.find((s) => s.agent === message.agent);
         if (!slot || slot.run !== message.run) throw new Error("Reopen the agent’s profile to change its settings.");
         const { preferences } = message;
         // Check before saving, even if the participant has not been summoned.
-        sessionArgs(slot.agent, preferences);
-        const previous = slot.run ? target(room, slot.run, slot.agent) : undefined;
-        if (previous && !previous.idle) throw new Error("Wait until the agent is ready to change its settings.");
-        // Keep the old run until both the replacement and its saved settings are ready.
-        const replacement: Slot = { agent: slot.agent, preferences, ready: false };
-        const next = previous && spawn(room, replacement, room.project);
+        if (!validPreferences(slot.agent, preferences))
+          throw new Error(`Choose a supported model and reasoning level for ${nameOf(slot.agent)}.`);
+        const session = slot.run ? target(room, slot.run, slot.agent) : undefined;
+        if (session && !session.idle) throw new Error("Wait until the agent is ready to change its settings.");
         try {
           history.remember(history.current, { ...history.defaults, [slot.agent]: preferences });
         } catch {
-          void next?.stop();
           throw new Error("Couldn’t save model settings. Check your disk space and folder permissions.");
         }
-        if (previous) {
-          room.slots[index] = replacement;
-          slot.member = false;
-          void previous.stop();
-        } else slot.preferences = preferences;
+        slot.preferences = preferences;
+        session?.applyPreferences();
         save(room);
         return refresh();
       }
@@ -291,7 +299,7 @@ export function serveCouncil(
       closeOnBackpressureLimit: true,
       open(client) {
         clients.add(client);
-        sync(client);
+        sync(client, true);
       },
       close(client) {
         clients.delete(client);

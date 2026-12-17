@@ -1,3 +1,5 @@
+import { agentIds } from "../agents/registry";
+import { agentId, profiles } from "../agents/catalog";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -14,7 +16,6 @@ import { isAbsolute, join } from "node:path";
 import { cleanAnswer } from "./answer";
 import { z } from "zod";
 import {
-  agents,
   attachment,
   folder,
   preferences,
@@ -33,8 +34,8 @@ const absolute = folder.refine(isAbsolute);
 const savedReply = z.object({
   ref: reference.default(newReference),
   finishedAt: z.number().optional(),
-  receipts: z.partialRecord(z.enum(agents), z.enum(["sent", "read"])).optional(),
-  agent: z.enum(agents),
+  receipts: z.partialRecord(agentId, z.enum(["sent", "read"])).optional(),
+  agent: agentId,
   status: z.enum(["complete", "cancelled", "interrupted"]),
   acknowledged: z.boolean(),
   text: z
@@ -44,20 +45,20 @@ const savedReply = z.object({
   replyTo: reference.optional(),
 });
 
-const agentSettings = z.partialRecord(z.enum(agents), preferences);
+const agentSettings = z.partialRecord(agentId, preferences);
 const transcript = z.object({
   id: z.uuid(),
   name: z.string(),
   sharing: sharing.default("immediate"),
   settings: agentSettings.optional(),
-  members: z.array(z.enum(agents)),
+  members: z.array(agentId),
   turns: z.array(
     z.object({
       id: z.uuid(),
       text: z.string(),
       files: z.array(attachment.extend({ path: absolute })).optional(),
       time: z.number(),
-      to: z.array(z.enum(agents)).optional(),
+      to: z.array(agentId).optional(),
       replyTo: reference.optional(),
       replies: z.array(savedReply),
       followUps: z.array(savedReply).optional(),
@@ -122,7 +123,7 @@ export class History {
         this.current = current;
         this.defaults = defaults;
         if (defaults) {
-          for (const agent of agents) {
+          for (const agent of agentIds()) {
             const pair = defaults[agent];
             if (pair && !validPreferences(agent, pair)) delete defaults[agent];
           }
@@ -170,6 +171,8 @@ export class History {
     return rooms;
   }
 
+  // Keep unavailable members and settings on disk without offering to launch them.
+  private missing = new WeakMap<Room, { members: string[]; settings: z.infer<typeof agentSettings> }>();
   load(project: Project = this.initial): Room[] {
     const directory = this.directory(project);
     if (!existsSync(directory)) return [];
@@ -182,20 +185,25 @@ export class History {
           JSON.parse(readFileSync(transcriptPath, "utf8")),
         );
         if (entry.name !== `${id}.json` || !turns.length) throw new Error("Invalid chat");
-        rooms.push({
+        const room: Room = {
           project,
           transcriptPath,
           id,
           name,
           sharing,
           turns,
-          slots: agents.map((agent) => ({
+          slots: agentIds().map((agent) => ({
             agent,
             member: members.includes(agent),
             ready: false,
             preferences: settings?.[agent],
           })),
+        };
+        this.missing.set(room, {
+          members: members.filter((id) => !profiles.has(id)),
+          settings: Object.fromEntries(Object.entries(settings ?? {}).filter(([id]) => !profiles.has(id))),
         });
+        rooms.push(room);
       } catch {
         console.warn("Could not load saved chat", entry.name);
       }
@@ -206,12 +214,16 @@ export class History {
   save(room: Room) {
     if (!room.turns.length) return;
     // The disk copy is a transcript. It cannot deliver or retry a message.
+    const missing = this.missing.get(room);
     const chat = {
       id: room.id,
       name: room.name,
       sharing: room.sharing,
-      settings: Object.fromEntries(room.slots.filter((s) => s.preferences).map((s) => [s.agent, s.preferences])),
-      members: room.slots.filter((s) => s.member).map((s) => s.agent),
+      settings: {
+        ...missing?.settings,
+        ...Object.fromEntries(room.slots.filter((s) => s.preferences).map((s) => [s.agent, s.preferences])),
+      },
+      members: [...room.slots.filter((s) => s.member).map((s) => s.agent), ...(missing?.members ?? [])],
       turns: room.turns.map(({ id, text, files, time, to, replyTo, replies, followUps }) => ({
         id,
         text,
