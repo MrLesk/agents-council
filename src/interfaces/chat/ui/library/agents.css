@@ -24,15 +24,6 @@
 .dot.attention {
   background: var(--accent);
 }
-.claude {
-  --tone: var(--claude);
-}
-.codex {
-  --tone: var(--codex);
-}
-.agy {
-  --tone: var(--agy);
-}
 .profile {
   color: var(--tone);
   display: inline-grid;
@@ -42,11 +33,15 @@
   width: var(--avatar);
   height: var(--avatar);
   flex: none;
-  background: color-mix(in srgb, var(--tone) 9%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--tone) 21%, var(--bg));
+  background: color-mix(in srgb, var(--tone) 12%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--tone) 24%, var(--bg));
+  transition:
+    border-color 0.14s,
+    box-shadow 0.14s;
 }
 .profile-trigger:hover .profile {
   border-color: var(--tone);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 20%, transparent);
 }
 .profile .dot {
   position: absolute;
@@ -100,11 +95,13 @@
   position: absolute;
   bottom: -4px;
   right: -5px;
-  height: 14px;
-  width: 14px;
+  height: 15px;
+  width: 15px;
+  padding: 1px;
   border-radius: 50%;
   background: var(--bg);
-  stroke-width: 3px;
+  box-shadow: 0 0 0 1.5px var(--bg);
+  stroke-width: 2.8px;
   color: var(--secondary);
 }
 .badge.read {

@@ -189,10 +189,21 @@ input:disabled {
   font-size: var(--text-sm);
 }
 .select-field select {
-  background: var(--panel);
+  appearance: none;
+  background: var(--panel)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23989aa6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 9px center;
   font-size: inherit;
-  padding: 6px;
+  padding: 6px 28px 6px 10px;
   min-height: var(--control-small);
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    background-color 0.12s;
+}
+.select-field select:enabled:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background-color: var(--control);
 }
 .radio-option {
   display: flex;

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" role="img" aria-label="Agents Council">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22242c" />
+      <stop offset="100%" stop-color="#121316" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffda9d" />
+      <stop offset="100%" stop-color="#e8ac5c" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="76" height="76" rx="18" fill="url(#bg)" stroke="#f4c27a" stroke-opacity="0.34" stroke-width="2" />
+  <g transform="translate(14 14) scale(1.3)" fill="none" stroke="url(#gold)" stroke-width="2.9" stroke-linejoin="round">
+    <path d="M20 3 31 9.5V22L20 28.5 9 22V9.5Z" />
+    <path d="m13.5 11 11 6.5V30l-11 6.5L2.5 30V17.5Z" />
+    <path d="m26.5 11 11 6.5V30l-11 6.5-11-6.5V17.5Z" />
+  </g>
+</svg>

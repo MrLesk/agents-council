@@ -59,14 +59,8 @@
     padding-top: 12pt;
     --tone: #81511e;
   }
-  .print-chat .claude {
-    --tone: #a33e19;
-  }
-  .print-chat .codex {
-    --tone: #414ca0;
-  }
-  .print-chat .agy {
-    --tone: #076753;
+  .print-chat .agent .print-author {
+    color: color-mix(in srgb, var(--tone) 55%, black);
   }
   .print-author {
     margin-bottom: 4pt;
@@ -101,12 +95,15 @@
     display: table;
     table-layout: fixed;
     width: 100%;
+    background: none;
   }
   .print-chat tr {
     break-inside: avoid;
   }
   .print-chat .answer :is(th, td, hr) {
     border-color: #cdd1d7;
+    color: inherit;
+    background: none;
   }
   .print-chat .code-block {
     background: none;
@@ -114,6 +111,10 @@
     border-radius: 5px;
     overflow: visible;
     box-decoration-break: clone;
+    box-shadow: none;
+  }
+  .print-chat .code-block .tok {
+    color: inherit;
   }
   .print-chat .code-block > div {
     color: #586370;

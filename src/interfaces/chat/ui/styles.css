@@ -15,6 +15,11 @@ main,
   flex-direction: column;
   min-height: 0;
 }
+main {
+  background:
+    radial-gradient(ellipse 76% 40% at 50% -8%, color-mix(in srgb, var(--accent) 4.5%, transparent), transparent 72%),
+    var(--bg);
+}
 aside {
   background: var(--sidebar);
   border-right: 1px solid var(--line);
@@ -78,32 +83,46 @@ aside nav button,
   border-radius: var(--radius);
   color: var(--muted);
 }
-aside nav button {
-  padding-block: var(--space-2);
+.councils .menu-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 5px;
+  column-gap: var(--space-2);
+  align-items: center;
+  padding: 9px 11px;
+  min-height: 46px;
   text-align: left;
 }
-.councils span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.councils .menu-action span {
+  grid-column: 1 / -1;
+  display: block;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+  font-weight: 500;
 }
 aside nav button:hover,
 .side-bottom button:hover {
   background: var(--composer);
   color: white;
 }
-aside nav button[aria-current="true"] {
+.councils .menu-action[aria-current="true"] {
   background: var(--tint);
   color: var(--accent);
+  box-shadow: inset 2.5px 0 0 var(--accent);
 }
-.councils small {
-  margin-left: auto;
+.councils .menu-action small {
+  margin-left: 0;
   display: flex;
-  gap: 3px;
+  align-items: center;
+  gap: 5px;
   flex: none;
+  opacity: 0.92;
+}
+.councils .menu-action .selected-mark {
+  grid-column: 2;
+  margin-left: auto;
 }
 aside nav .mark {
   width: 14px;
@@ -208,6 +227,9 @@ header h2 {
   gap: 6px;
 }
 .members {
+  max-width: min(55%, 600px);
+  overflow-x: auto;
+  padding: 4px 2px;
   margin-left: auto;
   flex-shrink: 0;
   gap: var(--space-2);
@@ -264,6 +286,9 @@ header h2 {
 .agent-choice .menu-action > svg:last-child {
   margin-left: auto;
   width: 15px;
+}
+.agent-choice:not(:has([data-variant="icon"])) .menu-action > svg:last-child {
+  margin-right: calc(var(--control-small) + var(--space-1) + 3px);
 }
 .agent-choice [data-variant="icon"] {
   flex: none;
@@ -341,7 +366,7 @@ header h2 {
 }
 .conversation.blank {
   overflow: auto;
-  padding-bottom: 8vh;
+  padding-bottom: 24vh;
 }
 .blank .compose-area {
   margin-bottom: auto;
@@ -403,16 +428,20 @@ header h2 {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  margin: 2px 0 0 var(--space-4);
+  padding: 10px 14px 12px 22px;
 }
 .terminal-host .xterm {
   height: 100%;
 }
 .terminal-bar,
 .terminal-footer {
-  padding: 6px 15px;
+  padding: 9px 22px;
   color: var(--muted);
   font-size: var(--text-ui);
+}
+.terminal-view:not(.inline) .terminal-bar {
+  background: color-mix(in srgb, var(--panel) 72%, var(--terminal));
+  border-bottom: 1px solid var(--line);
 }
 .terminal-view:not(.inline) .terminal-bar strong {
   color: var(--text);
@@ -540,10 +569,19 @@ header h2 {
   border-radius: var(--radius-panel);
   background: var(--composer);
   padding: 15px;
-  box-shadow: 0 5px 18px #0001;
+  box-shadow:
+    var(--rim),
+    0 10px 30px #0004;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .composer:focus-within {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow:
+    var(--rim),
+    0 10px 30px #0005,
+    0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 .composer .attachments {
   max-height: min(112px, 17vh);
@@ -570,13 +608,6 @@ header h2 {
 .recipient svg:not(.mark) {
   color: var(--secondary);
   width: 14px;
-}
-.audience:not(.pair) + .pair {
-  border-top: 1px solid var(--border);
-  margin-top: var(--space-1);
-}
-.audience .mark + .mark {
-  margin-left: -6px;
 }
 .address {
   display: flex;
@@ -764,6 +795,7 @@ form.folder-bar {
     font-size: 17px;
   }
   .members {
+    max-width: 58%;
     gap: 6px;
   }
   .members .profile,
@@ -838,7 +870,7 @@ form.folder-bar {
     padding-bottom: var(--space-3);
   }
   .terminal-host {
-    margin-left: 6px;
+    padding: 6px 8px 8px 10px;
   }
   .terminal-footer,
   .terminal-bar {

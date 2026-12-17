@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Check, Square, TextQuote, X } from "lucide-react";
-import { names, columns, rows as rowLimits, type Slot } from "../../../../core/protocol";
+import { nameOf, columns, rows as rowLimits, type Slot } from "../../../../core/protocol";
 import type { Send, ScreenEvent } from "../hooks/useCouncil";
 
 // The server emulator handles device queries even with zero viewers. Avoid duplicate replies.
@@ -40,7 +40,7 @@ export function TerminalView({ room, slot, run, send, terminal, quote, back, rev
       fontFamily: "'SFMono-Regular', Consolas, 'Liberation Mono', monospace",
       lineHeight: 1.2,
       scrollback: 2000,
-      theme: { background: "#101114", foreground: "#ededee", cursor: "#fac77c" },
+      theme: { background: "#0d0e11", foreground: "#ededee", cursor: "#f4c27a" },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -81,11 +81,11 @@ export function TerminalView({ room, slot, run, send, terminal, quote, back, rev
     };
   }, [room, run, send, terminal]);
 
-  const endLabel = `End session for ${names[slot.agent]}`;
+  const endLabel = `End session for ${nameOf(slot.agent)}`;
   function endSession() {
     if (
       !confirm(
-        `${endLabel}?\n\n${names[slot.agent]} will leave this chat. Its work will stop and its pending messages will be cancelled. You’ll keep the chat history.`,
+        `${endLabel}?\n\n${nameOf(slot.agent)} will leave this chat. Its work will stop and its pending messages will be cancelled. You’ll keep the chat history.`,
       )
     )
       return;
@@ -93,10 +93,13 @@ export function TerminalView({ room, slot, run, send, terminal, quote, back, rev
     back();
   }
   return (
-    <section className={review ? "terminal-view inline" : "terminal-view"} aria-label={`${names[slot.agent]} terminal`}>
+    <section
+      className={review ? "terminal-view inline" : "terminal-view"}
+      aria-label={`${nameOf(slot.agent)} terminal`}
+    >
       <div className="terminal-bar">
         <AgentMark agent={slot.agent} />
-        <strong>{names[slot.agent]}</strong>
+        <strong>{nameOf(slot.agent)}</strong>
         {review ? (
           <>
             <output>
@@ -104,7 +107,9 @@ export function TerminalView({ room, slot, run, send, terminal, quote, back, rev
                 ? "Choose whether to allow this project’s scripts to run."
                 : slot.attention === "folder"
                   ? "Review folder access."
-                  : review}
+                  : slot.attention === "model"
+                    ? "Check the model and reasoning level, then confirm when ready."
+                    : review}
             </output>
             <IconButton icon={X} label="Close review" title="Back to chat" onClick={back} />
           </>
@@ -136,10 +141,18 @@ export function TerminalView({ room, slot, run, send, terminal, quote, back, rev
         )}
       </div>
       <div className="terminal-host" ref={element} />
-      {slot.canConfirm && (
+      {(slot.canConfirm || slot.attention === "model") && (
         <div className="terminal-footer">
-          <span>Only confirm if the agent is ready and its message box is empty.</span>
-          <Button variant="primary" disabled={!loaded} onClick={() => send({ type: "confirmPrompt", room, run })}>
+          <span>
+            {slot.attention === "model"
+              ? "Choose your settings in /model. Confirm to resume delivery."
+              : "Only confirm if the agent is ready and its message box is empty."}
+          </span>
+          <Button
+            variant="primary"
+            disabled={!loaded || !slot.canConfirm}
+            onClick={() => send({ type: "confirmPrompt", room, run })}
+          >
             <Check />
             Confirm ready
           </Button>

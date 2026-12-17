@@ -1,47 +1,51 @@
 :root {
   color-scheme: dark;
-  --bg: #17181b;
-  --sidebar: #121316;
-  --panel: #202125;
-  --raised: #26272d;
-  --control: #2c2d32;
-  --composer: #222327;
-  --terminal: #101114;
-  --surface-tint: #ffffff0b;
-  --divider: #ffffff17;
-  --divider-strong: #ffffff26;
-  --hover: #37383e;
-  --line: #303136;
-  --border: #42434b;
-  --text: #f1f0ee;
-  --secondary: #bdbdc6;
-  --muted: #a1a1ab;
-  --reply-text: #e9e9ed;
+  --bg: #16171b;
+  --sidebar: #101114;
+  --panel: #1e2026;
+  --raised: #24262e;
+  --control: #2a2c34;
+  --composer: #1f2127;
+  --terminal: #0d0e11;
+  --surface-tint: #ffffff0a;
+  --divider: #ffffff14;
+  --divider-strong: #ffffff24;
+  --hover: #343640;
+  --line: #2a2c33;
+  --border: #3d3f4a;
+  --rim: inset 0 1px 0 #ffffff0d;
+  --text: #f3f2ef;
+  --secondary: #c1c2cc;
+  --muted: #989aa6;
+  --reply-text: #ececf0;
   --user-bg: #403428;
-  --user-border: #66503a;
-  --user-text: #fff4e3;
-  --user-detail: #d7c6b1;
+  --user-border: #6b543c;
+  --user-text: #fff5e6;
+  --user-detail: #d9c8b2;
   --accent: #f4c27a;
   --accent-hover: #ffda9d;
   --on-accent: #281c0e;
-  --tint: color-mix(in srgb, var(--accent) 7%, transparent);
-  --tint-hover: color-mix(in srgb, var(--accent) 13%, transparent);
-  --tint-border: color-mix(in srgb, var(--accent) 25%, transparent);
+  --tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  --tint-hover: color-mix(in srgb, var(--accent) 14%, transparent);
+  --tint-border: color-mix(in srgb, var(--accent) 26%, transparent);
   --danger: #ffa59c;
-  --danger-tint: color-mix(in srgb, var(--danger) 6%, transparent);
-  --danger-border: color-mix(in srgb, var(--danger) 22%, transparent);
+  --danger-tint: color-mix(in srgb, var(--danger) 7%, transparent);
+  --danger-border: color-mix(in srgb, var(--danger) 24%, transparent);
   --alert-bg: #412827;
   --green: #77d6a6;
   --blue: #69b5ff;
-  --claude: #fc9d78;
-  --codex: #abbaff;
-  --agy: #76dcb6;
+  --tok-comment: #7f8394;
+  --tok-string: #94d8a5;
+  --tok-keyword: #f49f82;
+  --tok-number: #f4c27a;
+  --tok-type: #aebdff;
+  --tok-fn: #82c8ff;
   --tone: var(--accent);
-  --backdrop: #0009;
-  --shadow: 0 12px 34px #0006, 0 1px 5px #0003;
+  --backdrop: #000a;
+  --shadow: 0 18px 46px #0008, 0 2px 8px #0005, inset 0 1px 0 #ffffff12;
 
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --mono: "SFMono-Regular", Consolas, monospace;
+  --mono: "SFMono-Regular", ui-monospace, Consolas, monospace;
   --text-xs: 11px;
   --text-sm: 12px;
   --text-ui: 13px;
@@ -67,6 +71,7 @@
   --avatar: 34px;
 
   font: var(--text-base) / 1.5 var(--font);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -74,6 +79,22 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff1e transparent;
+}
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #ffffff1c;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #ffffff34;
 }
 body,
 h1,

@@ -3,14 +3,15 @@
   inset: auto;
   text-align: left;
   z-index: 3;
-  min-width: 216px;
+  min-width: 224px;
   max-height: calc(100dvh - 24px);
-  max-width: min(290px, calc(100vw - 24px));
+  max-width: min(300px, calc(100vw - 24px));
   margin: 0;
-  padding: 6px;
+  padding: 7px;
   color: var(--text);
-  background: var(--raised);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--raised) 94%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, #ffffff18);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }

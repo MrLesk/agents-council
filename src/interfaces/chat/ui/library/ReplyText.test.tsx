@@ -28,7 +28,7 @@ test("agent Markdown shows lists, tables and code without loading remote content
   expect(html).toContain("<strong>Review</strong>");
   expect(html).toContain("<li>A</li>");
   expect(html).toContain("<table>");
-  expect(html).toContain("  run();");
+  expect(html.replace(/<[^>]+>/g, "")).toContain("  run();");
   expect(html).toContain('aria-label="Copy code"');
   expect(html).toContain("<code>run()</code>");
   expect(html).toContain('href="https://example.com"');
@@ -61,6 +61,15 @@ test("restored tables show one row per finding with an intact, safe link", () =>
 test("a reply preview shows the words without Markdown punctuation or interactive elements", () => {
   const html = renderToStaticMarkup(<ReplyText text="**Run** `hello()`. [More](https://example.com)" excerpt />);
   expect(html).toBe("<span>Run hello(). More</span>");
+  const tableHtml = renderToStaticMarkup(
+    <ReplyText
+      text={"| Layer | Cost |\n| --- | --- |\n| Client jitter | ~10 LOC |\n| Edge bucket | 1 counter |"}
+      excerpt
+    />,
+  );
+  expect(tableHtml).toBe("<span>Layer · Cost; Client jitter · ~10 LOC; Edge bucket · 1 counter</span>");
+  expect(tableHtml).not.toContain("|");
+  expect(tableHtml).not.toContain("---");
 });
 
 test("streaming Markdown shows code controls only once there is code to copy", () => {
@@ -77,6 +86,7 @@ test("streaming Markdown shows code controls only once there is code to copy", (
   for (const suffix of [code, [code, "```", "", "```"].join("\n")]) {
     const html = render(suffix);
     expect(html.match(/Copy code/g)).toHaveLength(1);
-    expect(html).toContain('class="language-js">  const value = 42;');
+    expect(html).toContain('class="language-js"');
+    expect(html.replace(/<[^>]+>/g, "")).toContain("  const value = 42;");
   }
 });

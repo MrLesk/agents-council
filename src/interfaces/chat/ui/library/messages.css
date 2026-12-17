@@ -14,9 +14,14 @@
   min-width: 0;
   max-width: 100%;
   border-radius: 4px var(--radius-panel) var(--radius-panel) var(--radius-panel);
-  background: color-mix(in srgb, var(--tone) 7%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--tone) 15%, var(--bg));
-  padding: 10px 17px 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tone) 9%, var(--bg)),
+    color-mix(in srgb, var(--tone) 5.5%, var(--bg))
+  );
+  border: 1px solid color-mix(in srgb, var(--tone) 18%, var(--bg));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tone) 12%, transparent);
+  padding: 11px 18px 14px;
 }
 .directed {
   font-size: var(--text-sm);
@@ -41,10 +46,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  background: #0002;
-  border-left: 2px solid var(--tone);
-  border-radius: 3px 8px 8px 3px;
-  padding: 6px 10px;
+  background: color-mix(in srgb, var(--terminal) 58%, transparent);
+  border: 1px solid var(--divider);
+  border-left: 3px solid var(--tone);
+  border-radius: 4px 9px 9px 4px;
+  padding: 7px 11px;
   margin: var(--space-1) 0 var(--space-2);
   min-width: 0;
 }
@@ -83,11 +89,14 @@
   color: inherit;
 }
 .user .bubble {
-  background: var(--user-bg);
+  background: linear-gradient(180deg, #47392b, #3c3024);
   border: 1px solid var(--user-border);
+  box-shadow:
+    inset 0 1px 0 #ffffff14,
+    0 2px 10px #0002;
   border-radius: 17px 17px 4px 17px;
   color: var(--user-text);
-  padding: 11px 17px;
+  padding: 12px 18px;
 }
 .prose {
   white-space: pre-wrap;
@@ -135,15 +144,39 @@
 }
 .answer table {
   display: block;
+  width: fit-content;
+  max-width: 100%;
   overflow-x: auto;
   overflow-wrap: break-word;
-  border-collapse: collapse;
-  font-size: 0.92em;
-}
-.answer :is(th, td) {
+  border-collapse: separate;
+  border-spacing: 0;
   border: 1px solid var(--divider-strong);
-  padding: 5px 9px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--terminal) 48%, transparent);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+.answer thead th {
+  text-align: left;
+  font-size: var(--text-xs);
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--secondary);
+  background: var(--surface-tint);
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--divider-strong);
+}
+.answer td {
+  padding: 9px 14px;
   vertical-align: top;
+  border-top: 1px solid var(--divider);
+}
+.answer tbody tr:first-child td {
+  border-top: 0;
+}
+.answer tbody tr:hover td {
+  background: #ffffff05;
 }
 .answer code {
   display: inline;
@@ -151,16 +184,17 @@
   font-size: 0.89em;
 }
 .answer :not(pre) > code {
-  background: var(--surface-tint);
+  background: color-mix(in srgb, var(--terminal) 60%, var(--surface-tint));
   border: 1px solid var(--divider);
   border-radius: 5px;
-  padding: 0.07em 0.28em;
+  padding: 0.08em 0.34em;
 }
 .code-block {
-  border-radius: var(--radius);
+  border-radius: 10px;
   overflow: hidden;
   background: var(--terminal);
-  border: 1px solid var(--divider);
+  border: 1px solid var(--divider-strong);
+  box-shadow: inset 0 1px 0 #ffffff0a;
 }
 .code-block > div {
   -webkit-user-select: none;
@@ -169,17 +203,52 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 0 var(--space-3);
+  padding: 2px 6px 2px 14px;
+  color: var(--muted);
+  background: #ffffff07;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-xs);
+}
+.code-block .code-lang {
+  font-family: var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
   color: var(--secondary);
-  background: var(--surface-tint);
-  font-size: var(--text-sm);
 }
 .code-block pre {
   margin: 0;
   white-space: pre;
   overflow-x: auto;
-  padding: var(--space-3) 14px;
+  padding: 11px 16px 12px;
+  font: var(--text-ui) / 1.55 var(--mono);
+}
+.code-block pre code {
   font: inherit;
+}
+.code-block .tok-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+.code-block .tok-string {
+  color: var(--tok-string);
+}
+.code-block .tok-keyword {
+  color: var(--tok-keyword);
+}
+.code-block .tok-number {
+  color: var(--tok-number);
+}
+.code-block .tok-type {
+  color: var(--tok-type);
+}
+.code-block .tok-fn {
+  color: var(--tok-fn);
+}
+.code-block .tok-add {
+  color: var(--green);
+}
+.code-block .tok-del {
+  color: var(--danger);
 }
 .reply {
   align-self: flex-start;
@@ -209,6 +278,7 @@
 }
 .receipts time {
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   margin-right: 2px;
 }
